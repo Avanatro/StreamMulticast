@@ -362,7 +362,7 @@ void VerticalSceneLink::update_link_gaps()
 			break;
 		}
 	}
-	m_gap_count->setText(tr("%1 main scenes without a vertical scene").arg(flagged));
+	m_gap_count->setText(tr("%n main scene(s) without a vertical scene", nullptr, flagged));
 	m_gap_count->setVisible(flagged > 0);
 }
 
