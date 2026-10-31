@@ -43,6 +43,8 @@ nodes:
       - src/core/CanvasMigration.hpp
       - src/core/CanvasMigration.cpp
       - tests/test_endpoint_defaults.cpp
+      - tests/test_endpoint_roundtrip.cpp
+      - tests/fixtures/endpoint_v1_1_0.json
       - tests/test_canvas_endpoint.cpp
     works_when:
       - id: endpoint-model.shape
@@ -78,6 +80,27 @@ nodes:
             result: passed
             run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
+      - id: endpoint-model.bitrate-keys
+        behavior: "Endpoint carries dynamic_bitrate and yield_first (both default false), serialized as obs_data bools under the same names and read only when present; configs and the v1.1.0 endpoint shape without the keys load both as false. Config schema stays 2 (additive keys; the v1.1.0 DLL ignores unknown keys, so rollback keeps working)."
+        verification:
+          - kind: automated
+            reference: tests/test_endpoint_roundtrip.cpp
+            check: endpoint_bitrate_keys_roundtrip
+            result: passed
+            run: "ctest -C Release -R endpoint_ on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_endpoint_defaults.cpp
+            check: endpoint_bitrate_keys_missing_default_false
+            result: passed
+            run: "ctest -C Release -R endpoint_ on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_endpoint_roundtrip.cpp
+            check: endpoint_v110_fixture_loads_bitrate_keys_false
+            result: passed
+            run: "ctest -C Release -R endpoint_ on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
     status: building
   - id: config-persistence
     lane: foundation

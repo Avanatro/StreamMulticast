@@ -30,3 +30,56 @@ SMULTI_TEST(endpoint_roundtrip_preserves_all_fields)
 	EXPECT_EQ(out.linked_to_main, false);
 	EXPECT_EQ(out.sort_order, 3);
 }
+
+SMULTI_TEST(endpoint_bitrate_keys_roundtrip)
+{
+	Endpoint ep = Endpoint::make_default("Bitrate keys");
+	EXPECT_EQ(ep.dynamic_bitrate, false);
+	EXPECT_EQ(ep.yield_first, false);
+	ep.dynamic_bitrate = true;
+	ep.yield_first = true;
+
+	obs_data_t *data = ep.serialize();
+	EXPECT_EQ(obs_data_get_bool(data, "dynamic_bitrate"), true);
+	EXPECT_EQ(obs_data_get_bool(data, "yield_first"), true);
+	Endpoint out = Endpoint::deserialize(data);
+	obs_data_release(data);
+
+	EXPECT_EQ(out.dynamic_bitrate, true);
+	EXPECT_EQ(out.yield_first, true);
+
+	/* Each key is independent. */
+	ep.yield_first = false;
+	data = ep.serialize();
+	out = Endpoint::deserialize(data);
+	obs_data_release(data);
+	EXPECT_EQ(out.dynamic_bitrate, true);
+	EXPECT_EQ(out.yield_first, false);
+}
+
+SMULTI_TEST(endpoint_v110_fixture_loads_bitrate_keys_false)
+{
+	obs_data_t *data = obs_data_create_from_json_file(SMULTI_TEST_FIXTURE_DIR "/endpoint_v1_1_0.json");
+	EXPECT_TRUE(data != nullptr);
+	if (!data)
+		return;
+	EXPECT_EQ(obs_data_has_user_value(data, "dynamic_bitrate"), false);
+	EXPECT_EQ(obs_data_has_user_value(data, "yield_first"), false);
+	Endpoint ep = Endpoint::deserialize(data);
+	obs_data_release(data);
+
+	EXPECT_EQ(ep.dynamic_bitrate, false);
+	EXPECT_EQ(ep.yield_first, false);
+	EXPECT_EQ(ep.id, std::string("11111111-2222-4333-8444-555555555555"));
+	EXPECT_EQ(ep.name, std::string("Fixture v1.1.0 endpoint"));
+	EXPECT_EQ(ep.server_url, std::string("rtmp://live.example.com/app"));
+	EXPECT_EQ(ep.stream_key, std::string("FIXTURE-NOT-A-KEY-v110-endpoint"));
+	EXPECT_EQ(static_cast<int>(ep.encoder_backend), 1);
+	EXPECT_EQ(ep.video_bitrate_kbps, 4500);
+	EXPECT_EQ(ep.keyframe_interval_sec, 3);
+	EXPECT_EQ(ep.audio_bitrate_kbps, 128);
+	EXPECT_EQ(ep.canvas_name, std::string("StreamMulticast Vertical"));
+	EXPECT_EQ(ep.enabled, true);
+	EXPECT_EQ(ep.linked_to_main, false);
+	EXPECT_EQ(ep.sort_order, 2);
+}

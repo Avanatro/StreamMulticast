@@ -96,6 +96,12 @@ struct Endpoint {
 	bool enabled       = true;        ///< Is this endpoint active at all?
 	bool linked_to_main = true;       ///< Start/stop with OBS main stream?
 
+	/* Bitrate behaviour — additive keys, config schema stays 2. Both default to
+	 * false and are read only when present, so v1.1.0 configs load unchanged and
+	 * the v1.1.0 DLL ignores them on rollback. */
+	bool dynamic_bitrate = false;     ///< Let OBS lower/raise this output's bitrate on congestion
+	bool yield_first     = false;     ///< Lower this output's bitrate before the main stream suffers
+
 	/* Ordering */
 	int sort_order = 0;               ///< Used by ConfigTab drag-to-reorder
 

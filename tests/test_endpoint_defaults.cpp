@@ -71,3 +71,28 @@ SMULTI_TEST(endpoint_missing_id_stays_empty)
 
 	EXPECT_TRUE(out.id.empty());
 }
+
+SMULTI_TEST(endpoint_bitrate_keys_missing_default_false)
+{
+	Endpoint plain;
+	EXPECT_EQ(plain.dynamic_bitrate, false);
+	EXPECT_EQ(plain.yield_first, false);
+	EXPECT_EQ(Endpoint::make_default().dynamic_bitrate, false);
+	EXPECT_EQ(Endpoint::make_default().yield_first, false);
+
+	obs_data_t *data = obs_data_create();
+	obs_data_set_string(data, "id", "abc");
+	Endpoint ep = Endpoint::deserialize(data);
+	obs_data_release(data);
+	EXPECT_EQ(ep.dynamic_bitrate, false);
+	EXPECT_EQ(ep.yield_first, false);
+
+	/* Present false is kept, present true is read. */
+	data = obs_data_create();
+	obs_data_set_string(data, "id", "abc");
+	obs_data_set_bool(data, "dynamic_bitrate", true);
+	ep = Endpoint::deserialize(data);
+	obs_data_release(data);
+	EXPECT_EQ(ep.dynamic_bitrate, true);
+	EXPECT_EQ(ep.yield_first, false);
+}

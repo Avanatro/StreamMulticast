@@ -70,6 +70,8 @@ Endpoint Endpoint::make_default(const std::string &name)
 	ep.streamlabs_category_name = "";
 	ep.enabled              = true;
 	ep.linked_to_main       = true;
+	ep.dynamic_bitrate      = false;
+	ep.yield_first          = false;
 	ep.sort_order           = 0;
 	return ep;
 }
@@ -104,6 +106,8 @@ obs_data_t *Endpoint::serialize() const
 	obs_data_set_string(data, "streamlabs_category_name", streamlabs_category_name.c_str());
 	obs_data_set_bool  (data, "enabled",          enabled);
 	obs_data_set_bool  (data, "linked_to_main",   linked_to_main);
+	obs_data_set_bool  (data, "dynamic_bitrate",  dynamic_bitrate);
+	obs_data_set_bool  (data, "yield_first",      yield_first);
 	obs_data_set_int   (data, "sort_order",       sort_order);
 
 	return data;
@@ -162,6 +166,10 @@ Endpoint Endpoint::deserialize(obs_data_t *data)
 		ep.enabled = obs_data_get_bool(data, "enabled");
 	if (has("linked_to_main"))
 		ep.linked_to_main = obs_data_get_bool(data, "linked_to_main");
+	if (has("dynamic_bitrate"))
+		ep.dynamic_bitrate = obs_data_get_bool(data, "dynamic_bitrate");
+	if (has("yield_first"))
+		ep.yield_first = obs_data_get_bool(data, "yield_first");
 	if (has("sort_order"))
 		ep.sort_order = static_cast<int>(obs_data_get_int(data, "sort_order"));
 
