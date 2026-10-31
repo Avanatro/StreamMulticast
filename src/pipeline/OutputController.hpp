@@ -7,6 +7,7 @@ GPLv2 — see LICENSE for full text.
 
 #pragma once
 
+#include "../core/BitrateYield.hpp"
 #include "../core/Endpoint.hpp"
 #include "../core/EncoderRecovery.hpp"
 #include "../core/OutputState.hpp"
@@ -221,6 +222,26 @@ public:
 	std::chrono::steady_clock::time_point connected_since() const;
 
 	/**
+	 * Yield-first runtime adapter (core/BitrateYield policy). UI thread (BitrateYieldDriver), every 500 ms.
+	 * `main_congestion` is the main output's congestion (0..1, 0 when it is not streaming).
+	 * Does nothing unless bitrate_yield::active(endpoint) (yield_first on, libobs dynamic bitrate off), the
+	 * state is Live and the video encoder can change its bitrate while live (OBS_ENCODER_CAP_DYN_BITRATE).
+	 * Otherwise it reads this output's own congestion, feeds the policy with the configured
+	 * video_bitrate_kbps and, only when the result changed, calls obs_encoder_update on this controller's
+	 * OWN video encoder with {"bitrate": result}. Takes m_mutex (the same single lock, no new lock order);
+	 * no libobs signal is emitted by the calls made under it.
+	 */
+	void apply_congestion_sample(float main_congestion, int64_t now_ms);
+
+	/**
+	 * Video bitrate (kbps) this output is currently asked to encode at: the yielded value while yield-first
+	 * is active and the output is Live, else the configured video_bitrate_kbps. Lock-free (std::atomic), so
+	 * HealthSampler and other threads may call it without any lock order. It can lag a state change by one
+	 * driver tick (500 ms): the Live -> Reconnecting edge is only seen by the next sample.
+	 */
+	int effective_video_kbps() const;
+
+	/**
 	 * Idempotent full teardown: force_stop, join the reconnect thread,
 	 * release encoders, obs_output_release(), clear m_output.  Safe to call
 	 * more than once — only the first call does any work.
@@ -342,6 +363,8 @@ private:
 
 	/** Assumes m_mutex is already held by the caller. */
 	void do_release_encoders_locked();
+	/** m_mutex HELD: call wherever m_video_enc is set to a NEW encoder (it starts at the configured bitrate). */
+	void reset_yield_locked();
 	void do_create_output();
 
 	Endpoint            m_endpoint;
@@ -353,6 +376,12 @@ private:
 	std::string         m_last_error;
 	int                 m_reconnect_attempt {0};
 	EncoderRecoveryState m_recovery; ///< this session only, reset by start()
+	/** Yield-first session state (m_mutex). Invariant: current_kbps is the bitrate the current m_video_enc was
+	 *  created with / last updated to. Never persisted; the configured bitrate stays in m_endpoint. */
+	bitrate_yield::State m_yield;
+	/** Yielded bitrate while yield is active and Live, 0 = none (effective_video_kbps() then reports the
+	 *  configured one). Written under m_mutex, read lock-free. */
+	std::atomic<int>     m_effective_kbps {0};
 
 	obs_output_t       *m_output   {nullptr};
 	/** Strong service ref for m_output's lifetime: obs_output_set_service does NOT addref, and the last

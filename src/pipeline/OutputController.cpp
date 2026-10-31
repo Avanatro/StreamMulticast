@@ -69,6 +69,14 @@ bool x264_registered()
 		       EncoderFactory::encoder_type_id(EncoderBackend::X264)) != 0;
 }
 
+/** A congestion input for the yield policy: 0..1, NaN reads as 0. */
+float clamp_unit(float v)
+{
+	if (v != v)
+		return 0.0f;
+	return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
 bool is_hard_fail_code(int code)
 {
 	return code == OBS_OUTPUT_INVALID_STREAM || code == OBS_OUTPUT_BAD_PATH ||
@@ -183,6 +191,68 @@ std::chrono::steady_clock::time_point OutputController::connected_since() const
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
 	return m_connected_since;
+}
+
+/* -----------------------------------------------------------------------
+ * Yield-first runtime adapter (policy: core/BitrateYield, pure and tested)
+ * ----------------------------------------------------------------------- */
+void OutputController::reset_yield_locked()
+{
+	bitrate_yield::reset(m_yield, m_endpoint.video_bitrate_kbps);
+	m_effective_kbps.store(0);
+}
+
+int OutputController::effective_video_kbps() const
+{
+	const int yielded = m_effective_kbps.load();
+	return yielded > 0 ? yielded : m_endpoint.video_bitrate_kbps;
+}
+
+void OutputController::apply_congestion_sample(float main_congestion, int64_t now_ms)
+{
+	/* m_endpoint is a const-after-construction copy (an edit replaces the whole controller in
+	 * EndpointRegistry::update), so this check needs no lock and keeps non-yield endpoints off m_mutex. */
+	if (!bitrate_yield::active(m_endpoint))
+		return;
+	const int configured = m_endpoint.video_bitrate_kbps;
+
+	int applied = 0;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		if (m_state != OutputState::Live || !m_output || !m_video_enc) {
+			m_effective_kbps.store(0);
+			return;
+		}
+		/* Same capability rule as libobs DBR: an encoder that cannot change its bitrate while live is left alone. */
+		if ((obs_encoder_get_caps(m_video_enc) & OBS_ENCODER_CAP_DYN_BITRATE) == 0)
+			return;
+
+		/* Both inputs must be 0..1; libobs clamps its own value, the main one is clamped here. A NaN counts as 0. */
+		const float own = clamp_unit(obs_output_get_congestion(m_output));
+		const int before = m_yield.current_kbps;
+		const int next = bitrate_yield::on_sample(m_yield, configured, clamp_unit(main_congestion), own, now_ms);
+		if (next <= 0) {
+			/* Unusable configured value: nothing to apply. */
+			m_effective_kbps.store(0);
+			return;
+		}
+		m_effective_kbps.store(next);
+		if (next == before)
+			return;
+
+		/* m_video_enc is this controller's OWN encoder. It cannot be released while m_mutex is held: every
+		 * release of it (stop, shutdown_blocking, reconnect, start) first takes it out of m_video_enc under
+		 * this mutex. obs_encoder_update takes no libobs lock and emits no signal (an active encoder only
+		 * gets reconfigure_requested set), so none of our libobs callbacks, which lock m_mutex, can be
+		 * waiting on something this call holds. */
+		obs_data_t *settings = obs_data_create();
+		obs_data_set_int(settings, "bitrate", next);
+		obs_encoder_update(m_video_enc, settings);
+		obs_data_release(settings);
+		applied = next;
+	}
+	if (applied > 0)
+		obs_log(LOG_INFO, "yield %s: %d", m_endpoint.name.c_str(), applied);
 }
 
 /* -----------------------------------------------------------------------
@@ -509,6 +579,7 @@ bool OutputController::start_output()
 		do_release_encoders_locked();
 		m_video_enc = video_enc;
 		m_audio_enc = audio_enc;
+		reset_yield_locked(); // a new encoder starts at the configured bitrate
 		replaced    = swap_canvas_locked(rv);
 	}
 	release_replaced_canvas(replaced, adopted);
@@ -568,6 +639,7 @@ bool OutputController::start_output()
 		std::lock_guard<std::mutex> lock(m_mutex);
 		m_video_enc = video_enc;
 		m_audio_enc = audio_enc;
+		reset_yield_locked(); // x264 fallback encoder: configured bitrate again
 	}
 }
 
@@ -705,6 +777,7 @@ void OutputController::stop()
 		m_canvas_name.clear();
 		m_state           = OutputState::Idle;
 		m_connected_since = std::chrono::steady_clock::time_point{};
+		m_effective_kbps.store(0); // no session: effective_video_kbps() reports the configured bitrate
 	}
 
 	/* Defensive: if a different canvas was adopted between the disconnect above
@@ -1227,6 +1300,7 @@ void OutputController::reconnect_thread_func()
 			if (session_valid) {
 				m_video_enc = video_enc;
 				m_audio_enc = audio_enc;
+				reset_yield_locked(); // every reconnect attempt builds a new encoder
 				/* Same critical section as the validity check: a stop()
 				 * can no longer detach in between and be followed by a
 				 * late canvas publish. */

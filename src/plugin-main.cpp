@@ -27,6 +27,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "core/MainServiceTarget.hpp"
 #include "pipeline/AlertMonitor.hpp"
 #include "pipeline/Autosave.hpp"
+#include "pipeline/BitrateYieldDriver.hpp"
 #include "pipeline/ControllerReaper.hpp"
 #include "pipeline/HealthSampler.hpp"
 #include "pipeline/OutputController.hpp"
@@ -58,6 +59,7 @@ static std::unique_ptr<smulti::ConfigStore>      g_config_store;
 static std::unique_ptr<smulti::EndpointRegistry> g_registry;
 static std::unique_ptr<smulti::HealthSampler>    g_health_sampler;
 static std::unique_ptr<smulti::AlertMonitor>     g_alert_monitor; /* UI-thread timer; stopped before g_health_sampler, destroyed before g_registry */
+static std::unique_ptr<smulti::BitrateYieldDriver> g_yield_driver; /* UI-thread timer; destroyed first in unload, before the controllers are stopped and the registry/reaper go */
 static std::unique_ptr<smulti::OwnedCanvas>      g_owned_canvas; /* created after the registry, destroyed before it */
 static std::unique_ptr<smulti::VerticalRecorder> g_vertical_recorder; /* shut down before g_owned_canvas goes, destroyed after the dock */
 /* Vertical replay buffer; its settings and hotkey bindings live in g_vertical_recorder's file. Same lifetime. */
@@ -403,6 +405,8 @@ static void on_frontend_event(enum obs_frontend_event event, void * /*private_da
 		shutdown_vertical_preview();
 		if (g_owned_canvas)
 			g_owned_canvas->release();
+		if (g_yield_driver)
+			g_yield_driver->stop(); // it reads the main output through the frontend, which is going away
 		if (g_alert_monitor)
 			g_alert_monitor->stop(); // before the sampler it reads
 		if (g_health_sampler)
@@ -481,7 +485,12 @@ bool obs_module_load()
 	g_alert_monitor = std::make_unique<smulti::AlertMonitor>(*g_registry, *g_health_sampler);
 	g_alert_monitor->start();
 
-	/* 5. Register frontend event handler (for linked-to-main-stream behaviour) */
+	/* 4c. Yield-first bitrate: UI-thread timer that feeds the controllers' congestion samples. Needs the
+	 * registry (and, through it, the reaper); unload destroys it before either. */
+	g_yield_driver = std::make_unique<smulti::BitrateYieldDriver>(*g_registry);
+	g_yield_driver->start();
+
+	/* 5.Register frontend event handler (for linked-to-main-stream behaviour) */
 	// AVANATRO-VERIFY: obs_frontend_add_event_callback signature — verify it exists in
 	// obs-frontend-api.h for OBS 30+ (it does in OBS 30.x, but confirm 31.x didn't rename it).
 	obs_frontend_add_event_callback(on_frontend_event, nullptr);
@@ -559,6 +568,14 @@ void obs_module_unload()
 	signal_handler_disconnect(obs_get_signal_handler(), "source_rename", on_source_rename, nullptr);
 	obs_frontend_remove_save_callback(on_save_load, nullptr);
 	obs_frontend_remove_event_callback(on_frontend_event, nullptr);
+
+	/* Yield driver first: this runs on the UI thread, the only thread its timer fires on, so once the
+	 * object is destroyed no tick is running or can run, and nothing calls into a controller after the
+	 * stops, the registry and the reaper below. */
+	if (g_yield_driver) {
+		g_yield_driver->stop();
+		g_yield_driver.reset();
+	}
 
 	/* Request every output to stop, unconditionally — no is_running() gate
 	 * (fix-round 2, 2026-07-07).  is_running() excludes Reconnecting, which

@@ -860,7 +860,7 @@ nodes:
     lane: pipeline
     goal: "One endpoint streams, reconnects with backoff and stops without blocking the UI."
     owns: [output.state-machine, output.reconnect-policy, output.libobs-objects]
-    needs: [encoder-factory, canvas-selection, controller-reaper, streamlabs-client, encoder-recovery]
+    needs: [encoder-factory, canvas-selection, controller-reaper, streamlabs-client, encoder-recovery, bitrate-yield]
     code:
       - src/core/OutputState.hpp
       - src/pipeline/OutputController.hpp
@@ -913,6 +913,18 @@ nodes:
         verification:
           - kind: manual
             reference: "HG-3 OBS runtime check: an endpoint with Dynamic bitrate on and an NVENC encoder logs 'Dynamic bitrate enabled' for smulti_output_<id> in the OBS log; with an encoder without the capability libobs logs 'Dynamic bitrate disabled' (not run in this session)"
+            result: pending
+      - id: output-lifecycle.yield-applied
+        behavior: "OutputController::apply_congestion_sample(main_congestion, now_ms) (UI thread, called every 500 ms by bitrate-yield-driver) does nothing unless bitrate_yield::active(endpoint) (yield_first on, dynamic_bitrate off), the state is Live, m_output and m_video_enc exist and the encoder has OBS_ENCODER_CAP_DYN_BITRATE. Under m_mutex (the one existing lock; no libobs signal is emitted by the calls made under it) it reads obs_output_get_congestion of its OWN output, clamps both inputs to 0..1 (NaN reads as 0), feeds bitrate_yield::on_sample with the configured video_bitrate_kbps and, only when the result differs from the previous current_kbps and is > 0, calls obs_encoder_update on its OWN m_video_enc with {bitrate: result} (never the main or another endpoint's encoder) and logs 'yield <name>: <kbps>' after unlocking. bitrate_yield::reset runs in the same critical section wherever m_video_enc is set to a new encoder (start_output, the first-start x264 retry, every reconnect attempt), so a new encoder starts at the configured bitrate. effective_video_kbps() returns the yielded bitrate while yield is active and Live, else the configured video_bitrate_kbps; it is a lock-free std::atomic<int> (written under m_mutex by apply_congestion_sample, reset and stop; readable from any thread, may lag one 500 ms tick on the Live -> Reconnecting edge). The endpoint copy in a controller never changes (an edit replaces the controller), so yield cannot flip within a session. The policy is pinned by the bitrate-yield tests; the wiring is only compiled (flag OFF and ON)."
+        verification:
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_congestion_lowers_after_two_samples
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build (policy only; the adapter wiring is not unit-tested)"
+            checked_at: 2026-10-31
+          - kind: manual
+            reference: "HG-3 OBS runtime check: an endpoint with Yield first on and NVENC, main stream and endpoint live; throttle the endpoint's upload (or the main one) until congestion appears: the log shows 'yield <name>: <kbps>' steps down by configured/5 at most every 2 s, never below the floor, and steps up by configured/10 about every 4 s after 10 s without congestion; the encoder's real bitrate follows (Health tab); after a reconnect the endpoint starts at the configured bitrate again (not run in this session)"
             result: pending
     status: building
   - id: endpoint-registry
@@ -1422,6 +1434,19 @@ nodes:
             reference: "OBS runtime check (Dima): enable the sound checkbox, repeat the network-unplug test: one exclamation sound at the raise, none repeated within 30 s (not run, TASK-34)"
             result: pending
     status: building
+  - id: bitrate-yield-driver
+    lane: pipeline
+    goal: "Yield-first endpoints get a congestion sample every 500 ms on the UI thread, so the policy's bitrate steps reach their encoders while live."
+    owns: [bitrate.yield-driver]
+    needs: [endpoint-registry, output-lifecycle, bitrate-yield]
+    code:
+      - src/pipeline/BitrateYieldDriver.hpp
+      - src/pipeline/BitrateYieldDriver.cpp
+    works_when:
+      - id: bitrate-yield-driver.tick
+        behavior: "A 500 ms QTimer on the UI thread (AlertMonitor pattern) collects the controllers of the endpoints with bitrate_yield::active (registry.all() copy plus controller_for shared_ptrs, the registry lock is never held across a controller call), returns at once when there are none, else reads the main output congestion (obs_frontend_get_streaming_output released at once; 0 when not streaming or not active) and a monotonic os_gettime_ns()/1e6 clock and calls OutputController::apply_congestion_sample on each. plugin-main creates and starts it after the AlertMonitor (registry and reaper exist), stops it on OBS_FRONTEND_EVENT_EXIT and stops and destroys it first in obs_module_unload, before the controllers are stopped and before the registry and the reaper go; the timer fires only on the UI thread, which also runs unload, so no tick can run against a destroyed controller. Only compiled locally, not run in OBS (see output-lifecycle.yield-applied)."
+        verification: []
+    status: building
   - id: safe-zone
     lane: core
     goal: "Approximate TikTok / YouTube Shorts safe-zone rectangles for the vertical preview, scaled from one 1080x1920 table."
@@ -1528,7 +1553,7 @@ nodes:
     lane: entry
     goal: "Module load wires singletons in order and unload tears them down without blocking."
     owns: [module.lifecycle-wiring]
-    needs: [config-persistence, endpoint-registry, health-sampling, controller-reaper, ui-dock, ui-vertical-dock, main-stream-linking, owned-vertical-canvas, collection-autosave, scene-link, vertical-recording, vertical-replay, streamlabs-client, streamlabs-login-flow, alert-monitor]
+    needs: [config-persistence, endpoint-registry, health-sampling, controller-reaper, ui-dock, ui-vertical-dock, main-stream-linking, owned-vertical-canvas, collection-autosave, scene-link, vertical-recording, vertical-replay, streamlabs-client, streamlabs-login-flow, alert-monitor, bitrate-yield-driver]
     code:
       - src/plugin-main.cpp
       - src/plugin-support.h

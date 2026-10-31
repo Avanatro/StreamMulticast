@@ -111,6 +111,7 @@ target_sources(
     src/pipeline/HealthSampler.cpp
     src/pipeline/Autosave.cpp
     src/pipeline/AlertMonitor.cpp
+    src/pipeline/BitrateYieldDriver.cpp
 
     # UI layer
     src/ui/MultistreamDock.cpp
