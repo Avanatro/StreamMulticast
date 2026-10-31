@@ -1480,10 +1480,35 @@ nodes:
       - buildspec.json
       - .github/workflows/build-windows.yaml
     works_when:
-      - id: build-ci.to-be-mapped
-        behavior: "unknown - to be mapped. Headers are pinned to 31.1.1, field use is OBS 32.1."
-        verification: []
-    status: unknown
+      - id: build-ci.flag-matrix
+        behavior: "The build job compiles both SMULTI_STREAMLABS_TIKTOK=OFF (default, with BUILD_TESTING=ON) and SMULTI_STREAMLABS_TIKTOK=ON; both variants must be green on GitHub-hosted Windows. Pending until the first GitHub run (HG-6)."
+        verification:
+          - kind: integration
+            reference: .github/workflows/build-windows.yaml
+            check: "Build (Windows x64, RelWithDebInfo, streamlabs off/on)"
+            result: pending
+      - id: build-ci.ctest-on-off-variant
+        behavior: "ctest runs the unit-test suite after the OFF build, against the .deps libobs that the buildspec installs (obs.lib, obs.dll, obs-deps bin). Pending until the first GitHub run (HG-6)."
+        verification:
+          - kind: integration
+            reference: .github/workflows/build-windows.yaml
+            check: "Run unit tests"
+            result: pending
+      - id: build-ci.secret-scan
+        behavior: "A gitleaks pattern scan over the full history runs as its own job; the action is pinned to a full commit SHA. No value-based scan runs on CI (no local secret values there). Pending until the first GitHub run (HG-6)."
+        verification:
+          - kind: integration
+            reference: .github/workflows/build-windows.yaml
+            check: "Run gitleaks"
+            result: pending
+      - id: build-ci.release-off-only
+        behavior: "Only the OFF-variant artifact is uploaded and released; the ON variant never ships, and release waits for build and secret-scan. Pending until a tag run (HG-6)."
+        verification:
+          - kind: integration
+            reference: .github/workflows/build-windows.yaml
+            check: "Create GitHub Release"
+            result: pending
+    status: building
   - id: layout-math
     lane: foundation
     goal: "Pure transform math places a source on a canvas: fit, fill via symmetric crop, and crop clamping."

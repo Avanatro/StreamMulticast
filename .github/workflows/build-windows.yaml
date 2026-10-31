@@ -17,12 +17,20 @@ env:
 
 jobs:
   build:
-    name: Build (Windows x64, ${{ matrix.config }})
+    name: Build (Windows x64, ${{ matrix.config }}, streamlabs ${{ matrix.variant }})
     runs-on: windows-2022
     strategy:
       fail-fast: false
       matrix:
         config: [RelWithDebInfo]
+        # off = shipped default (SMULTI_STREAMLABS_TIKTOK=OFF) + unit tests;
+        # on  = compile check of the opt-in Streamlabs TikTok path only.
+        variant: ['off', 'on']
+        include:
+          - variant: 'off'
+            cmake_args: -DBUILD_TESTING=ON
+          - variant: 'on'
+            cmake_args: -DSMULTI_STREAMLABS_TIKTOK=ON
 
     steps:
       - name: Checkout sources
@@ -47,12 +55,17 @@ jobs:
           arch: x64
 
       - name: Configure CMake
-        run: cmake --preset windows-x64
+        run: cmake --preset windows-x64 ${{ matrix.cmake_args }}
 
       - name: Build
         run: cmake --build --preset windows-x64 --config ${{ matrix.config }}
 
+      - name: Run unit tests
+        if: matrix.variant == 'off'
+        run: ctest --test-dir build_x64 -C ${{ matrix.config }} --output-on-failure
+
       - name: Stage artifact
+        if: matrix.variant == 'off'
         shell: pwsh
         run: |
           $stage = "stage/${{ env.PLUGIN_NAME }}"
@@ -65,6 +78,7 @@ jobs:
           Copy-Item "data/locale/en-US.ini" "$stage/data/obs-plugins/${{ env.PLUGIN_NAME }}/locale/"
 
       - name: Upload artifact
+        if: matrix.variant == 'off'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.PLUGIN_NAME }}-windows-x64-${{ matrix.config }}
@@ -72,9 +86,27 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Pattern-based only: a CI runner holds no local secret values.
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   release:
     name: Publish Release
-    needs: build
+    needs: [build, secret-scan]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -83,7 +115,8 @@ jobs:
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          name: ${{ env.PLUGIN_NAME }}-windows-x64-RelWithDebInfo
+          path: artifacts/${{ env.PLUGIN_NAME }}-windows-x64-RelWithDebInfo
 
       - name: Zip artifact
         run: |
