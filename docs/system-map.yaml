@@ -54,13 +54,13 @@ nodes:
             reference: tests/test_endpoint_defaults.cpp
             check: endpoint_missing_bools_deserialize_to_defaults
             result: passed
-            run: "ctest -C RelWithDebInfo (BUILD_TESTING=ON tests build), local run 2026-10-19; failed before the fix (enabled/linked_to_main read false), passed after (WU2 commit)"
+            run: "ctest --test-dir build_tests -C RelWithDebInfo, local run 2026-10-19; failed before the fix (enabled/linked_to_main read false), passed after (WU2 commit)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_endpoint_defaults.cpp
             check: endpoint_missing_numbers_deserialize_to_defaults
             result: passed
-            run: "ctest -C RelWithDebInfo (BUILD_TESTING=ON tests build), local run 2026-10-19; failed before the fix, passed after (WU2 commit)"
+            run: "ctest --test-dir build_tests -C RelWithDebInfo, local run 2026-10-19; failed before the fix, passed after (WU2 commit)"
             checked_at: 2026-10-19
       - id: endpoint-model.canvas-ref
         behavior: "Endpoint carries canvas_uuid and canvas_name (both empty = main canvas), serialized as canvas_uuid/canvas_name; configs without the keys resolve to the main canvas."
@@ -69,7 +69,7 @@ nodes:
             reference: tests/test_canvas_endpoint.cpp
             check: canvas_endpoint_roundtrip_preserves_canvas_ref
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_, local run 2026-10-19; failed before implementation (build error, missing CanvasMigration.hpp), passed after (TASK-3)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_, local run 2026-10-19; failed before implementation (build error, missing CanvasMigration.hpp), passed after (TASK-3)"
             checked_at: 2026-10-19
       - id: endpoint-model.key-provider
         behavior: "Endpoint carries key_provider ('' = manual, 'streamlabs_tiktok'), streamlabs_title, streamlabs_category_id and streamlabs_category_name, serialized under the same names; a missing or unknown key_provider loads as ''. Config schema stays 2. The key fetched at go-live is never stored in these fields."
@@ -78,7 +78,7 @@ nodes:
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_endpoint_key_provider_roundtrip
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
       - id: endpoint-model.bitrate-keys
         behavior: "Endpoint carries dynamic_bitrate and yield_first (both default false), serialized as obs_data bools under the same names and read only when present; configs and the v1.1.0 endpoint shape without the keys load both as false. Config schema stays 2 (additive keys; the v1.1.0 DLL ignores unknown keys, so rollback keeps working)."
@@ -121,13 +121,13 @@ nodes:
             reference: tests/test_canvas_endpoint.cpp
             check: canvas_migrate_letterbox_to_vertical_canvas
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_, local run 2026-10-19; failed before implementation (build error), passed after (TASK-3)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_, local run 2026-10-19; failed before implementation (build error), passed after (TASK-3)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_endpoint.cpp
             check: canvas_migrate_marks_config_dirty
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_migrat, local run 2026-10-19; failed before implementation (build error, missing migrate_config), passed after (TASK-24)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_migrat, local run 2026-10-19; failed before implementation (build error, missing migrate_config), passed after (TASK-24)"
             checked_at: 2026-10-19
     status: building
   - id: platform-server-table
@@ -176,13 +176,13 @@ nodes:
             reference: tests/test_endpoint_validation.cpp
             check: duplicate_when_normalized_server_and_key_equal
             result: passed
-            run: "ctest -C RelWithDebInfo (BUILD_TESTING=ON tests build), local run 2026-10-19; failed against stub before implementation, passed after (WU4 commit)"
+            run: "ctest --test-dir build_tests -C RelWithDebInfo, local run 2026-10-19; failed against stub before implementation, passed after (WU4 commit)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_endpoint_validation.cpp
             check: find_duplicate_detects_main_service
             result: passed
-            run: "ctest -C RelWithDebInfo (BUILD_TESTING=ON tests build), local run 2026-10-19; failed against stub before implementation, passed after (WU4 commit)"
+            run: "ctest --test-dir build_tests -C RelWithDebInfo, local run 2026-10-19; failed against stub before implementation, passed after (WU4 commit)"
             checked_at: 2026-10-19
           - kind: manual
             reference: "OBS runtime check: main service and a linked endpoint with identical server and key; the endpoint must be skipped with a warning in the log (not run in this session)"
@@ -226,37 +226,37 @@ nodes:
             reference: tests/test_canvas_resolve.cpp
             check: canvas_resolve_empty_ref_is_main
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_resolve.cpp
             check: canvas_resolve_uuid_hit
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_resolve.cpp
             check: canvas_resolve_uuid_miss_name_hit
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_resolve.cpp
             check: canvas_resolve_both_miss_refused
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_resolve.cpp
             check: canvas_resolve_without_video_refused
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_resolve.cpp
             check: canvas_resolve_ref_to_main_canvas_is_main
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_resolve, local run 2026-10-19; failed before implementation (configure error, missing CanvasResolve.cpp), passed after (TASK-4)"
             checked_at: 2026-10-19
       - id: canvas-selection.encoder-uses-canvas
         behavior: "start() and every reconnect attempt resolve the endpoint's canvas and attach the video encoder to that canvas's own video_t (main canvas: obs_get_video()); a refused ref ends in FailedHard with the reason and no encoders. No per-output framing conversion is requested (libobs ignores it for encoded outputs). The resolver is covered by the canvas_resolve cases; the OBS adapter (CanvasLookup, encoder attach) is only compiled, not run."
@@ -265,7 +265,7 @@ nodes:
             reference: tests/test_canvas_resolve.cpp
             check: canvas_resolve_uuid_hit
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_resolve, local run 2026-10-19; covers the resolver only; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast (TASK-6)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_resolve, local run 2026-10-19; covers the resolver only; plugin target compiled with cmake --build build_tests --target streammulticast (TASK-6)"
             checked_at: 2026-10-19
           - kind: manual
             reference: "OBS runtime check: TikTok endpoint bound to the vertical canvas must encode 1080x1920 (not run in this session)"
@@ -288,25 +288,25 @@ nodes:
             reference: tests/test_scene_link.cpp
             check: scene_link_default_prefers_v_prefix
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R scene_link_, local run 2026-10-19; failed before implementation (configure error, missing SceneLink.cpp), 10/10 passed after (TASK-23)"
+            run: "ctest --test-dir build_tests -C Release -R scene_link_, local run 2026-10-19; failed before implementation (configure error, missing SceneLink.cpp), 10/10 passed after (TASK-23)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_scene_link.cpp
             check: scene_link_explicit_missing_falls_back
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R scene_link_, local run 2026-10-19; failed before implementation (configure error, missing SceneLink.cpp), 10/10 passed after (TASK-23)"
+            run: "ctest --test-dir build_tests -C Release -R scene_link_, local run 2026-10-19; failed before implementation (configure error, missing SceneLink.cpp), 10/10 passed after (TASK-23)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_scene_link.cpp
             check: scene_link_disabled_never_switches
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R scene_link_, local run 2026-10-19; failed before implementation (configure error, missing SceneLink.cpp), 10/10 passed after (TASK-23)"
+            run: "ctest --test-dir build_tests -C Release -R scene_link_, local run 2026-10-19; failed before implementation (configure error, missing SceneLink.cpp), 10/10 passed after (TASK-23)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_scene_link.cpp
             check: scene_link_catch_up_skips_started_transition
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R scene_link_catch_up, local run 2026-10-19; failed to compile before scene_changed_needs_catch_up existed, passed after; full ctest 147/147 (TASK-31 fix round 3)"
+            run: "ctest --test-dir build_tests -C Release -R scene_link_catch_up, local run 2026-10-19; failed to compile before scene_changed_needs_catch_up existed, passed after; full ctest 147/147 (TASK-31 fix round 3)"
             checked_at: 2026-10-19
       - id: scene-link.wait-stinger-removed
         behavior: "The TASK-27 option 'wait for stinger transition point' (SceneLinkSettings.wait_for_stinger, linked_switch_delay_ms) is removed by owner decision (TASK-31, DoD v7 DOD-14): the vertical canvas now runs its own transition (vertical-transition). A saved key streammulticast_vertical_link_wait_stinger is ignored on load and not written back."
@@ -315,7 +315,7 @@ nodes:
             reference: tests/test_scene_link.cpp
             check: scene_link_ignores_removed_wait_stinger_key
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R scene_link_, local run 2026-10-19; 11/11 passed (TASK-31)"
+            run: "ctest --test-dir build_tests -C Release -R scene_link_, local run 2026-10-19; 11/11 passed (TASK-31)"
             checked_at: 2026-10-19
       - id: scene-link.gaps
         behavior: "find_link_gaps(main scenes, settings, vertical scenes) returns one row per main scene in input order: link off -> None; explicit empty -> None; explicit entry naming an existing vertical scene -> None; explicit entry naming a missing scene -> MissingTarget even when the default rule would find a partner; no entry -> AutoMiss exactly when resolve_linked_scene returns keep, else None. Gaps are derived, never stored."
@@ -380,49 +380,49 @@ nodes:
             reference: tests/test_vertical_transition.cpp
             check: vertical_transition_follow_copies_type_and_duration
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_transition.cpp
             check: vertical_transition_cut_is_instant
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_transition.cpp
             check: vertical_transition_stinger_uses_vertical_file
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_transition.cpp
             check: vertical_transition_stinger_autodetect_suffix
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_transition.cpp
             check: vertical_transition_stinger_fallback_aspect
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_transition.cpp
             check: vertical_transition_custom_mode
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_transition.cpp
             check: vertical_transition_mode_roundtrip
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_transition.cpp
             check: vertical_transition_stinger_copy_disables_monitoring
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_transition_, local run 2026-10-19; 6/7 failed against a stub VerticalTransition.cpp (vertical_transition_cut_is_instant equals the stub's instant default), 7/7 passed after; fix round 1: the changed cases failed to compile against 954d045 (no fade_fallback / stinger_source), 8/8 passed after; full ctest 146/146 (TASK-31)"
             checked_at: 2026-10-19
     status: building
   - id: owned-vertical-canvas
@@ -449,25 +449,25 @@ nodes:
             reference: tests/test_canvas_owned.cpp
             check: canvas_owned_creates_when_absent
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_owned.cpp
             check: canvas_owned_reuses_existing_by_name
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_owned.cpp
             check: canvas_owned_reuses_existing_by_name_and_resets_video
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_owned.cpp
             check: canvas_owned_ignores_similar_names
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
             checked_at: 2026-10-19
       - id: owned-vertical-canvas.ovi-derivation
         behavior: "Vertical geometry is 1080x1920 for base and output with the main fps copied."
@@ -476,7 +476,7 @@ nodes:
             reference: tests/test_canvas_owned.cpp
             check: canvas_owned_geometry_from_main_1080p60
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
             checked_at: 2026-10-19
       - id: owned-vertical-canvas.removal-stops-endpoints
         behavior: "Removing a canvas uuid yields exactly the endpoints bound to it, in order."
@@ -485,7 +485,7 @@ nodes:
             reference: tests/test_canvas_owned.cpp
             check: canvas_owned_removal_stops_bound_endpoints
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_owned, local run 2026-10-19; failed before implementation (configure error, missing OwnedCanvasPolicy.cpp), passed after (TASK-5)"
             checked_at: 2026-10-19
       - id: owned-vertical-canvas.persisted-single-instance
         behavior: "On FINISHED_LOADING and SCENE_COLLECTION_CHANGED the OBS adapter applies decide_owned_canvas: create via obs_frontend_add_canvas, or reuse an existing canvas of that name (resetting its video when it has none), never a second canvas. It adds an empty scene V Main on channel 0 when the canvas has no scene, and on SCENE_COLLECTION_CHANGING stops the endpoints bound to it. The adapter is only compiled and import-checked locally (plugin target built, dumpbin shows obs_frontend_add_canvas, obs_frontend_get_canvases, obs_canvas_scene_create, obs_canvas_reset_video), not run."
@@ -503,7 +503,7 @@ nodes:
         behavior: "Switching goes through OwnedCanvas (TASK-31 replaced TASK-27's direct obs_canvas_set_channel and the wait-for-stinger timer). Each frontend transition's OWN 'transition_start' signal (frontend transitions are private sources, so libobs never emits the global source_transition_start for them: fix round 3, live defect where only the SCENE_CHANGED fallback ran ~1 s late) is connected with its 'update' signal in refresh_prepared_on (reconnected on collection load / FINISHED_LOADING via ensure, TRANSITION_LIST_CHANGED, TRANSITION_CHANGED; disconnected through a weak ref on gone entries, collection changing, scripting shutdown, exit, unload) and handled for the program transition only (obs_get_output_source(0) == source, so a per-scene override put on output 0 first is covered): the callback copies type id, name, settings json, destination scene name and the destination's override transition name/duration (private settings 'transition' / 'transition_duration', default 300) and posts them to the UI thread, where on_main_transition_start resolves the linked vertical scene (resolve_linked_scene) and starts the vertical transition (vertical-transition plan; owned canvas only; log line 'vertical transition: '<type>' <ms> ms -> '<V scene>''). OBS_FRONTEND_EVENT_SCENE_CHANGED (program scene; after the transition or at once for cuts / force switches) and collection load call follow_program_scene(), which switches instantly only when scene_changed_needs_catch_up(target, active or destination) holds (pure, test scene_link_catch_up_skips_started_transition), i.e. a no-op once the vertical transition for that destination started. Manual (T-bar) transitions are treated like automatic ones. Link settings are saved in the collection data by the existing save callback. Scene renames migrate the entries: owned-canvas scenes via the owned canvas's own source_rename signal (connected in OwnedCanvas::remember, disconnected in release), main scenes via the global signal. Only compiled locally (plugin target built), not run in OBS."
         verification:
           - kind: manual
-            reference: "OBS runtime check: switch the main scene between Gaming, Just Chatting, Dev/Coding, BRB; the vertical preview follows with the V scene; restart OBS and the links persist (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-23)"
+            reference: "OBS runtime check: switch the main scene between Gaming, Just Chatting, Dev/Coding, BRB; the vertical preview follows with the V scene; restart OBS and the links persist (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-23)"
             result: pending
       - id: owned-vertical-canvas.scale-ref-repair
         behavior: "ensure() rebases every saved item of an owned-canvas scene whose scale_ref is unusable (zero, negative or not finite, e.g. {0,0} from the TASK-13 import) to the canvas base size: obs_source_save, repair_scene_scale_refs on settings.items, then obs_source_load with every item source held by a ref during the reload. Valid refs and items without scale_ref are untouched, a scene without a broken ref is not reloaded (idempotent), one log line per repaired scene. The decision is the pure repair_scene_scale_refs (src/core/CanvasScaleRef); the OBS adapter is only compiled locally (plugin target built), not run in OBS."
@@ -512,34 +512,34 @@ nodes:
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_ref_repair_needs_repair_cases
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
+            run: "ctest --test-dir build_tests -C Release -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_ref_repair_rewrites_zero_refs_to_canvas_size
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
+            run: "ctest --test-dir build_tests -C Release -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_ref_repair_is_idempotent
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
+            run: "ctest --test-dir build_tests -C Release -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_ref_repair_keeps_valid_refs
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
+            run: "ctest --test-dir build_tests -C Release -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_ref_repair_ignores_items_without_ref_and_zero_canvas
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
+            run: "ctest --test-dir build_tests -C Release -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
             checked_at: 2026-10-19
           - kind: manual
-            reference: "OBS runtime check: start OBS with the four V scenes imported by the TASK-13 build; the log shows one 'repaired scale_ref' line per scene, the V preview shows the items, a second start logs no repair (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-26)"
+            reference: "OBS runtime check: start OBS with the four V scenes imported by the TASK-13 build; the log shows one 'repaired scale_ref' line per scene, the V preview shows the items, a second start logs no repair (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-26)"
             result: pending
       - id: owned-vertical-canvas.zero-scale-repair
         behavior: "ensure() also repairs saved items whose loaded scale (scale_rel in relative mode, scale in absolute mode) is {0,0} or not finite, after the scale_ref repair and in the same reload: bounds_type != NONE -> {1,1}; bounds_type == NONE -> recomputed from the other saved representation and the canvas height (relative: scale_rel = scale * scale_ref.y / h; absolute: scale = scale_rel * h / scale_ref.y), {1,1} without a usable one. Usable scales (including negative flips) are untouched, idempotent, one log line per repaired scene naming both counts. The import copy path applies the same repaired_item_scale to the value it copies (the original is only read) and logs the count. Pure part: repaired_item_scale / repair_scene_item_scales (src/core/CanvasScaleRef); the OBS adapter is only compiled locally (plugin target built), not run in OBS."
@@ -548,40 +548,40 @@ nodes:
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_repair_needs_repair_cases
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_repair_bounded_zero_scale_becomes_one
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_repair_unbounded_relative_recomputes_from_absolute
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_repair_unbounded_absolute_recomputes_from_scale_rel
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_repair_without_usable_alternative_falls_back_to_one
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: canvas_scale_repair_keeps_usable_and_is_idempotent
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_scale_repair_, local run 2026-10-19; failed to compile before the API existed, 6/6 failed against a stub, 6/6 passed after implementation (TASK-27)"
             checked_at: 2026-10-19
           - kind: manual
-            reference: "OBS runtime check: start OBS with V Gaming whose Webcam item has scale {0,0}; the log shows 'repaired scale_ref of 0 item(s) and scale of 1 item(s) in scene 'V Gaming'', the webcam is visible in the V preview, a second start logs no repair (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-27)"
+            reference: "OBS runtime check: start OBS with V Gaming whose Webcam item has scale {0,0}; the log shows 'repaired scale_ref of 0 item(s) and scale of 1 item(s) in scene 'V Gaming'', the webcam is visible in the V preview, a second start logs no repair (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-27)"
             result: pending
       - id: owned-vertical-canvas.own-mix
         behavior: "The owned canvas has its own video mix (1080x1920, main fps) independent of whether Aitum Vertical is active; Aitum's canvas and the V scenes are never written."
@@ -596,7 +596,7 @@ nodes:
             reference: tests/test_canvas_owned.cpp
             check: canvas_owned_stale_fps_needs_video_reset
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R canvas_owned, local run 2026-10-20; stub owned_canvas_fps_stale: 1 of 7 failed (the new case), 7/7 passed after; full ctest 182/182 (TASK-35 fix round 1)"
+            run: "ctest --test-dir build_tests -C Release -R canvas_owned, local run 2026-10-20; stub owned_canvas_fps_stale: 1 of 7 failed (the new case), 7/7 passed after; full ctest 182/182 (TASK-35 fix round 1)"
             checked_at: 2026-10-20
           - kind: manual
             reference: "OBS runtime check (Dima): change the main FPS (Settings > Video, 60 -> 30) with no output active; the log shows 'reused ... and rebuilt its video for the main fps 30/1' and GetCanvasList shows 30 fps for StreamMulticast Vertical. Load a collection with 'StreamMulticast Vertical' while the main stream or recording runs, so the log shows 'reset_video was refused'; stop the main output; the log shows 'a main output stopped, retrying the video reset' and the rebuild (not run in this session; TASK-35)"
@@ -630,61 +630,61 @@ nodes:
             reference: tests/test_vertical_record.cpp
             check: vertical_record_default_folder_is_main_path_vertical
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_record_refuses_drive_c
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_record_refuses_unknown_or_relative_folder
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_record_file_name_format
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_record_file_path_avoids_existing_files
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_record_remux_target_is_mp4
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_record_encoder_prefers_nvenc_hevc
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_record_encoder_falls_back_to_x264_crf
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_record_encoder_fallback_after_nvenc_failure
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_record_, local run 2026-10-19; failed to compile before vertical_record_fallback_encoder existed, 10/10 passed after (TASK-27 fix round 1)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_record_, local run 2026-10-19; failed to compile before vertical_record_fallback_encoder existed, 10/10 passed after (TASK-27 fix round 1)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_record_settings_roundtrip_and_defaults
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_record_, local run 2026-10-19; configure failed before implementation (missing src/core/VerticalRecord.cpp), 9/9 passed after (TASK-27)"
             checked_at: 2026-10-19
       - id: vertical-recording.runtime-fallback
         behavior: "vertical_record_runtime_fallback(stop_code, session_type_id, already_restarted, available) gives x264 CRF 20 only for OBS_OUTPUT_ENCODE_ERROR of a session that ran with obs_nvenc_hevc_tex or jim_hevc_nvenc and was not restarted before; nullopt for every other code, an x264 session or a second encode error. VerticalRecorder::finish (UI thread, posted from the output's stop signal) then reaps the session, keeps the partial file (queued for remux when the session would have been remuxed), logs one warning and posts one restart through the UI poster: start_session with the forced choice resolves the folder again (never C:), takes a new file name and keeps 'started with main'. Only a session that was still Recording (not Stopping after a requested stop) arms the restart (m_restart_pending under the mutex); stop(), stop_now() and shutdown() clear it even while Idle, on_main_recording_stopping() only when the armed restart continues a session started with the main recording (m_restart_with_main; a restart of a recording started by hand stays pending), and the posted restart runs only if it is still set (it also skips when the main recording has stopped, the recorder was shut down or a recording runs again). A further encode error of the restarted session ends the recording as before. The adapter is only compiled, not run in OBS."
@@ -693,7 +693,7 @@ nodes:
             reference: tests/test_vertical_record.cpp
             check: vertical_record_runtime_fallback_choice
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
             checked_at: 2026-10-20
           - kind: manual
             reference: "OBS log review (Dima): after an NVENC encode error during a vertical recording the log shows 'vertical recording: encode error with obs_nvenc_hevc_tex, the partial file ... is kept; restarting with obs_x264 CRF 20 in a new file' and a second '<date> Vertical.mkv' (not reproducible on demand; do not simulate; TASK-35)"
@@ -702,7 +702,7 @@ nodes:
         behavior: "VerticalRecorder::start (UI thread) resolves the folder (obs_frontend_get_current_record_output_path; a refusal is logged and shown in the dock), creates it (os_mkdirs), takes a strong ref of the owned canvas and creates the video encoder on obs_canvas_get_video (EncoderFactory::create_record_video_encoder, 1080x1920 at the canvas fps), AAC 160 kbps from mix 0 (track 1, EncoderFactory::create_aac_encoder, shared with endpoints) and an ffmpeg_muxer output with the MKV path; when the NVENC encoder cannot be created or the output does not start, that attempt is reaped and the start is retried once with x264 CRF 20 (logged). A graceful stop calls obs_output_stop; the output's stop signal posts finish() to the UI thread (session-tagged); with code OBS_OUTPUT_SUCCESS and AutoRemux=true in the profile's [Video] section the file is remuxed to MP4 on a worker thread (media_remux_job_*; cancelled and joined on unload, a cancelled remux deletes its partial MP4 with os_unlink and logs it; the MKV is kept). Started by the dock button 'Record vertical', the frontend hotkey 'StreamMulticast: Start/Stop vertical recording' (binding saved with the settings in <module config>/vertical-record.json, only on a settings edit in the Record tab, at SCRIPTING_SHUTDOWN or at unload: a binding changed in OBS settings is lost if OBS crashes before shutting down) or OBS_FRONTEND_EVENT_RECORDING_STARTED when 'Record vertical together with main recording' is on; RECORDING_STOPPING stops only a recording started that way. Only compiled locally (plugin target built; dumpbin shows media_remux_job_create, obs_hotkey_register_frontend, obs_canvas_get_video, obs_frontend_get_profile_config), not run in OBS."
         verification:
           - kind: manual
-            reference: "OBS runtime check: start the main recording; <recording path>/Vertical gets '<date> Vertical.mkv' 1080x1920 HEVC with track 1 audio; stopping the main recording stops it and, with automatic remux on, an MP4 appears; the dock button and the hotkey start and stop it alone; a C: folder is refused with a log line (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-27)"
+            reference: "OBS runtime check: start the main recording; <recording path>/Vertical gets '<date> Vertical.mkv' 1080x1920 HEVC with track 1 audio; stopping the main recording stops it and, with automatic remux on, an MP4 appears; the dock button and the hotkey start and stop it alone; a C: folder is refused with a log line (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-27)"
             result: pending
       - id: vertical-recording.lifetime
         behavior: "Same rules as OutputController: the canvas ref is held while recording and released LAST, after the output and both encoders, in a ControllerReaper job (never on the graphics thread). stop_now (forced, non-blocking: stop signal disconnected outside the mutex, session detached, force_stop and releases on the reaper) runs on canvas_remove of the owned canvas, SCENE_COLLECTION_CHANGING, SCRIPTING_SHUTDOWN, EXIT and unload; unload saves the hotkey binding, unregisters the hotkey and shuts the recorder down before the UI-thread post context is deleted, so no libobs thread can post into a freed recorder."
@@ -727,31 +727,31 @@ nodes:
             reference: tests/test_vertical_record.cpp
             check: vertical_replay_settings_roundtrip_and_defaults
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
+            run: "ctest --test-dir build_tests -C Release -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_replay_seconds_clamped
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
+            run: "ctest --test-dir build_tests -C Release -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_clip_stem_has_date_and_scene
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
+            run: "ctest --test-dir build_tests -C Release -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_clip_stem_sanitizes_scene_name
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
+            run: "ctest --test-dir build_tests -C Release -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_record.cpp
             check: vertical_clip_path_avoids_existing_files
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
+            run: "ctest --test-dir build_tests -C Release -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
             checked_at: 2026-10-20
       - id: vertical-replay.no-drive-c
         behavior: "The clip folder goes through resolve_vertical_record_folder (VerticalRecorder::resolve_replay_folder, main recording path + /Vertical when empty): every C: form is refused with the recording's message and the buffer does not start; the replay_buffer output's directory is that resolved folder and the rename target is built inside it. VerticalReplayBuffer.cpp contains no hard-coded C: path (rg check, no match, local run 2026-10-20)."
@@ -760,7 +760,7 @@ nodes:
             reference: tests/test_vertical_record.cpp
             check: vertical_replay_folder_refuses_drive_c
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
+            run: "ctest --test-dir build_tests -C Release -R \"vertical_replay_|vertical_clip_|vertical_record_\", local run 2026-10-20; RED with stubs (clamp/local_time/clip_file_stem empty, extension ignored, no replay keys saved): 5 of 6 new tests failed (vertical_replay_folder_refuses_drive_c passes on the stub: it pins the reused resolve_vertical_record_folder), 17/17 passed after implementation; full ctest 188/188 (TASK-36)"
             checked_at: 2026-10-20
       - id: vertical-replay.saves-clip
         behavior: "VerticalReplayBuffer::start (UI thread) reads the replay settings, resolves the folder, creates it (ensure_vertical_folder, shared with the recorder), takes a strong ref of the owned canvas and creates its own video encoder (choose_vertical_record_encoder: NVENC HEVC CQP 20, else x264 CRF 20; a refused NVENC start is retried once with vertical_record_fallback_encoder) plus AAC 160 kbps from mix 0, and a libobs replay_buffer output (max_time_sec, max_size_mb, directory, format '%CCYY-%MM-%DD %hh-%mm-%ss Vertical replay', extension mp4, allow_spaces). save() records the date and OwnedCanvas::active_scene_name (the destination while a transition runs) and calls the output's proc 'save'; the output's 'saved' signal (mux thread) calls get_last_replay and move_to_free_name (VerticalEncodeSession: MoveFileExW without MOVEFILE_REPLACE_EXISTING over the numbered candidates, the next number when a target exists or appears meanwhile; os_rename would replace), logs 'vertical replay: clip saved ...' and posts the dock refresh. It starts on REPLAY_BUFFER_STARTED when enabled_with_main_replay is on and stops on REPLAY_BUFFER_STOPPING only when started that way; the dock has a manual Start/Stop. Hotkeys 'StreamMulticast: Save vertical clip' and 'StreamMulticast: Save main + vertical clip' (obs_frontend_replay_buffer_save when obs_frontend_replay_buffer_active, then the vertical save), no default binding, bindings in vertical-record.json. Lifetime as vertical-recording.lifetime: stop_now on canvas_remove, SCENE_COLLECTION_CHANGING, SCRIPTING_SHUTDOWN, EXIT and unload, canvas ref released last on the reaper. Runtime encode error (TASK-42): the recorder's rule vertical_record_runtime_fallback (reused, not copied). When an NVENC session that was still Buffering stops with -8, finish() keeps 'The replay buffer stopped with code -8 ... (encode error with <id>, restarting with obs_x264)' in last_error (dock Record tab status, red), logs one warning (the buffered seconds are lost) and posts one restart with x264 CRF 20 (m_restart_pending under m_mutex, cleared by stop / stop_now / shutdown and, for a buffer started with main, by on_main_replay_stopping; not restarted when the main replay buffer stopped meanwhile). After the restart the status keeps 'Encode error with <id>: restarted with obs_x264, clips start after the restart'. A second -8 (already restarted) or a requested stop ends the buffer as before; a failed restart sets the status 'Encode error with <id>, the restart with obs_x264 failed: ...'. After any error end without a restart (a second -8, another error code, or a failed restart: m_stopped_on_error, cleared by the next successful start) save() (both hotkeys and the dock) logs a LOG_WARNING 'vertical replay: NO CLIP SAVED, the buffer stopped with an error: ...' instead of the plain info line. No alert (AlertMonitor stays endpoint-only). Only compiled (both flag builds), not run in OBS."
@@ -769,7 +769,7 @@ nodes:
             reference: tests/test_vertical_record.cpp
             check: vertical_replay_runtime_error_restarts_once
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_replay_runtime\", local run 2026-10-20; RED with stubs returning false: encoder_recovery_first_start_refusal_falls_back failed (the network test passes on that stub), with stubs returning true both first_start tests failed; 9/9 passed after implementation; vertical_replay_runtime_error_restarts_once pins the reused vertical_record_runtime_fallback (passes at once, fails when already_restarted is ignored: mutation run); full ctest 203/203 (TASK-42)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_replay_runtime\", local run 2026-10-20; RED with stubs returning false: encoder_recovery_first_start_refusal_falls_back failed (the network test passes on that stub), with stubs returning true both first_start tests failed; 9/9 passed after implementation; vertical_replay_runtime_error_restarts_once pins the reused vertical_record_runtime_fallback (passes at once, fails when already_restarted is ignored: mutation run); full ctest 203/203 (TASK-42)"
             checked_at: 2026-10-20
           - kind: manual
             reference: "OBS runtime check (Dima): start the main replay buffer in the Stream profile, bind 'Save vertical clip' in Settings > Hotkeys, press it after 40 s: E:\\Videos\\Clips\\vertical\\<date>-V Gaming.mp4 exists, 9:16, about 30 s long; 'Save main + vertical clip' also writes the main clip to E:\\Videos\\Stream (not run in this session; TASK-36)"
@@ -792,55 +792,55 @@ nodes:
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_counts_only_encode_errors
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_falls_back_after_two_failed_restarts
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_x264_never_falls_back
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_fallback_is_session_only
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_stable_live_resets_counter
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_no_x264_available_keeps_backend
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_first_start_refusal_falls_back
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_replay_runtime\", local run 2026-10-20; RED with stubs returning false: encoder_recovery_first_start_refusal_falls_back failed (the network test passes on that stub), with stubs returning true both first_start tests failed; 9/9 passed after implementation; vertical_replay_runtime_error_restarts_once pins the reused vertical_record_runtime_fallback (passes at once, fails when already_restarted is ignored: mutation run); full ctest 203/203 (TASK-42)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_replay_runtime\", local run 2026-10-20; RED with stubs returning false: encoder_recovery_first_start_refusal_falls_back failed (the network test passes on that stub), with stubs returning true both first_start tests failed; 9/9 passed after implementation; vertical_replay_runtime_error_restarts_once pins the reused vertical_record_runtime_fallback (passes at once, fails when already_restarted is ignored: mutation run); full ctest 203/203 (TASK-42)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_start_refusal_names_the_precondition
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R encoder_recovery_, local run 2026-10-20; RED: test failed to compile (start_refusal_reason, service_attached, output_active missing), 9/9 passed after implementation; full suite 204/204"
+            run: "ctest --test-dir build_tests -C Release -R encoder_recovery_, local run 2026-10-20; RED: test failed to compile (start_refusal_reason, service_attached, output_active missing), 9/9 passed after implementation; full suite 204/204"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_first_start_network_error_no_fallback
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_replay_runtime\", local run 2026-10-20; RED with stubs returning false: encoder_recovery_first_start_refusal_falls_back failed (the network test passes on that stub), with stubs returning true both first_start tests failed; 9/9 passed after implementation; vertical_replay_runtime_error_restarts_once pins the reused vertical_record_runtime_fallback (passes at once, fails when already_restarted is ignored: mutation run); full ctest 203/203 (TASK-42)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_replay_runtime\", local run 2026-10-20; RED with stubs returning false: encoder_recovery_first_start_refusal_falls_back failed (the network test passes on that stub), with stubs returning true both first_start tests failed; 9/9 passed after implementation; vertical_replay_runtime_error_restarts_once pins the reused vertical_record_runtime_fallback (passes at once, fails when already_restarted is ignored: mutation run); full ctest 203/203 (TASK-42)"
             checked_at: 2026-10-20
     status: building
   - id: controller-reaper
@@ -885,13 +885,13 @@ nodes:
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_falls_back_after_two_failed_restarts
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_record_\", local run 2026-10-20; stub EncoderRecovery/vertical_record_runtime_fallback: 6 of 7 new tests failed (encoder_recovery_x264_never_falls_back passes vacuously on a stub), 17/17 passed after implementation (TASK-35)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_encoder_recovery.cpp
             check: encoder_recovery_first_start_refusal_falls_back
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R \"encoder_recovery_|vertical_replay_runtime\", local run 2026-10-20; RED with stubs returning false: encoder_recovery_first_start_refusal_falls_back failed (the network test passes on that stub), with stubs returning true both first_start tests failed; 9/9 passed after implementation; vertical_replay_runtime_error_restarts_once pins the reused vertical_record_runtime_fallback (passes at once, fails when already_restarted is ignored: mutation run); full ctest 203/203 (TASK-42)"
+            run: "ctest --test-dir build_tests -C Release -R \"encoder_recovery_|vertical_replay_runtime\", local run 2026-10-20; RED with stubs returning false: encoder_recovery_first_start_refusal_falls_back failed (the network test passes on that stub), with stubs returning true both first_start tests failed; 9/9 passed after implementation; vertical_replay_runtime_error_restarts_once pins the reused vertical_record_runtime_fallback (passes at once, fails when already_restarted is ignored: mutation run); full ctest 203/203 (TASK-42)"
             checked_at: 2026-10-20
           - kind: manual
             reference: "OBS log review (Dima): after an NVENC session error mid-stream the endpoint log shows the reconnect attempts, then the fallback warning once, then 'reconnected successfully' with an obs_x264 encoder; a later manual start uses NVENC again (not reproducible on demand without breaking NVENC; do not simulate by killing drivers or processes; TASK-35)"
@@ -900,7 +900,7 @@ nodes:
         behavior: "do_create_output keeps the only strong ref of the rtmp_custom service in m_service (obs_output_set_service stores the pointer without an addref; the last obs_service_release runs actually_destroy_service, which nulls output->service, and obs_output_start then refuses at obs_service_can_try_to_connect(NULL) with LOG_DEBUG only). stop() and shutdown_blocking() detach m_service with m_output under m_mutex and release it after obs_output_release."
         verification:
           - kind: manual
-            reference: "OBS runtime check (Dima): install the freshly built plugin DLL with OBS closed, start the main stream with linked endpoints; each endpoint log must show no 'obs_output_start failed' and the rtmp stream lines of 'smulti_output_<id>' connecting, the endpoint going Live"
+            reference: "OBS runtime check (Dima): install the build_tests DLL with OBS closed, start the main stream with linked endpoints; each endpoint log must show no 'obs_output_start failed' and the rtmp stream lines of 'smulti_output_<id>' connecting, the endpoint going Live"
             result: pending
       - id: output-lifecycle.provider-key-fetch
         behavior: "Only with SMULTI_STREAMLABS_TIKTOK: start() of an endpoint with key_provider streamlabs_tiktok goes Starting and asks StreamlabsClient for a session without blocking the UI thread; the completion (UI thread) streams to the returned rtmp/key, held only in the controller for this session, or sets FailedHard with the sanitized error (Health tab); other endpoints are unaffected. stop() aborts a pending fetch (generation counter, late result not adopted and ended by the client) and ends an open session once. Main stream stop, scene collection change, OBS exit and unload stop controllers with has_provider_work(). Compiled with -DSMULTI_STREAMLABS_TIKTOK=ON (release-sltt) and OFF (build_tests); not run in OBS."
@@ -983,7 +983,7 @@ nodes:
             reference: tests/test_linked_start.cpp
             check: linked_start_skips_disabled_endpoints
             result: passed
-            run: "ctest -C RelWithDebInfo (BUILD_TESTING=ON tests build), local run 2026-10-19; failed before the fix (disabled endpoint selected), passed after (WU3 commit)"
+            run: "ctest --test-dir build_tests -C RelWithDebInfo, local run 2026-10-19; failed before the fix (disabled endpoint selected), passed after (WU3 commit)"
             checked_at: 2026-10-19
           - kind: manual
             reference: "OBS runtime check: start main stream with one disabled linked endpoint; it must not start (not run in this session)"
@@ -995,13 +995,13 @@ nodes:
             reference: tests/test_linked_start_duplicates.cpp
             check: plan_skips_endpoint_equal_to_main_service
             result: passed
-            run: "ctest -C RelWithDebInfo (BUILD_TESTING=ON tests build), local run 2026-10-19; failed against stub before implementation, passed after (WU4 commit)"
+            run: "ctest --test-dir build_tests -C RelWithDebInfo, local run 2026-10-19; failed against stub before implementation, passed after (WU4 commit)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_linked_start_duplicates.cpp
             check: plan_first_of_two_duplicate_endpoints_wins
             result: passed
-            run: "ctest -C RelWithDebInfo (BUILD_TESTING=ON tests build), local run 2026-10-19; failed against stub before implementation, passed after (WU4 commit)"
+            run: "ctest --test-dir build_tests -C RelWithDebInfo, local run 2026-10-19; failed against stub before implementation, passed after (WU4 commit)"
             checked_at: 2026-10-19
     status: building
   - id: ui-endpoint-dialog
@@ -1023,7 +1023,7 @@ nodes:
         behavior: "The dialog offers Main canvas, then every canvas from snapshot_canvases() with the plugin-owned one first, and saves the chosen uuid and name; a stored canvas that no longer exists stays selected as '<name> (missing)'. The dialog never writes a legacy orientation (always SourceMatch)."
         verification:
           - kind: manual
-            reference: "OBS runtime check: the dialog lists Main, StreamMulticast Vertical and Aitum Vertical; saving keeps uuid and name (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-8)"
+            reference: "OBS runtime check: the dialog lists Main, StreamMulticast Vertical and Aitum Vertical; saving keeps uuid and name (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-8)"
             result: pending
       - id: ui-endpoint-dialog.streamlabs
         behavior: "Only with SMULTI_STREAMLABS_TIKTOK: 'Key source' combo (Manual | Streamlabs TikTok). Streamlabs shows 'Import token from generator config…' (file picker starting in the user's Downloads folder, QStandardPaths::DownloadLocation; only the token is read and stored in the DPAPI vault; picking the StreamMulticast config shows the streamlabs-tiktok refusal text), 'Disconnect' (deletes it), a status line from the info call ('Connected as @user — can go live: yes/no' or the error), Title and Category search (line edit, Search, result combo ending with Other). Server URL and key are read-only, greyed, with the hint 'fetched at go-live'; the stored manual values are saved unchanged; save skips the server/key and duplicate checks. The token is never shown."
@@ -1120,19 +1120,19 @@ nodes:
         behavior: "The dock (id avanatro_streammulticast_vertical) previews the owned canvas through an obs_display whose draw callback takes a canvas ref per frame via OwnedCanvas::get_ref() and renders nothing when it is null; the canvas is fitted into the widget without stretching. The display is destroyed before the canvas ref owner and the widget go away (FRONTEND EXIT, module unload, destructor). Only compiled locally (plugin target built), not run in OBS."
         verification:
           - kind: manual
-            reference: "OBS runtime check: preview shows the V canvas scene, resizing the dock keeps 9:16 without stretching, switching scene collection and quitting OBS do not crash (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-10)"
+            reference: "OBS runtime check: preview shows the V canvas scene, resizing the dock keeps 9:16 without stretching, switching scene collection and quitting OBS do not crash (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-10)"
             result: pending
       - id: ui-vertical-dock.scene-list
         behavior: "The Scenes tab lists the scenes of the owned canvas only (obs_canvas_enum_scenes) and marks the one on channel 0. Add creates a uniquely named scene (obs_canvas_scene_create); Rename (obs_source_set_name) rejects empty and duplicate names; Remove asks for confirmation, refuses the last scene, moves channel 0 to another scene when needed and calls obs_canvas_scene_remove only after checking obs_source_get_canvas(scene) is the owned canvas; Set active uses obs_canvas_set_channel(owned, 0, scene), the channel OwnedCanvas saves and restores. The list refreshes on the canvas signals source_add/source_remove/source_rename/channel_change (queued, coalesced) and on collection events; canvas, scene and source refs are taken and released within one UI-thread function, and the signals are disconnected before the canvas is released (canvas_remove, collection changing, SCRIPTING_SHUTDOWN, unload). Only compiled locally (plugin target built), not run in OBS."
         verification:
           - kind: manual
-            reference: "OBS runtime check: add, rename, remove and set active change the preview; the active scene survives an OBS restart; switching scene collection and quitting OBS do not crash (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-11)"
+            reference: "OBS runtime check: add, rename, remove and set active change the preview; the active scene survives an OBS restart; switching scene collection and quitting OBS do not crash (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-11)"
             result: pending
       - id: ui-vertical-dock.items-and-transform
         behavior: "The Sources tab lists the items of the active scene (channel 0) of the owned canvas, top item first. Add source offers the existing inputs (obs_enum_sources, type input) and calls obs_scene_add (adds a reference, the input is not modified); Remove (confirmed) calls obs_sceneitem_remove; Up/Down use obs_sceneitem_set_order; the checkbox uses obs_sceneitem_set_visible. The transform panel applies Fit and Fill (smulti::layout::fit / fill with obs_source_get_width/height and 1080x1920) and numeric pos/scale/crop (layout::clamp_crop), written in one obs_sceneitem_defer_update_begin/end block with OBS_BOUNDS_NONE; Fit/Fill also reset alignment to top-left and rotation to 0, numeric Apply keeps both. Scene item refs are taken and released inside one UI-thread call (items are tracked by id plus the uuid of their scene, because ids are per scene; a switched active scene refuses the access and clears the selection; item_transform only reloads the transform panel); writes only happen after checking the scene belongs to the owned canvas. The list refreshes (queued, coalesced) on canvas channel_change/source_remove/source_rename and the active scene's item_add/item_remove/reorder/item_visible/item_transform/refresh; all signals are detached before the canvas is released, and every entry point returns early after shutdown. Only compiled locally (plugin target built), not run in OBS."
         verification:
           - kind: manual
-            reference: "OBS runtime check: Fill on the webcam source fills 1080x1920 centred; numeric edits move the item; add, remove, reorder and visibility change the preview; switching scene collection and quitting OBS do not crash (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-12)"
+            reference: "OBS runtime check: Fill on the webcam source fills 1080x1920 centred; numeric edits move the item; add, remove, reorder and visibility change the preview; switching scene collection and quitting OBS do not crash (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-12)"
             result: pending
       - id: ui-vertical-dock.import-scenes
         behavior: "The Scenes tab has \"Import scenes from canvas...\": a modal dialog lists every canvas from snapshot_canvases except the main and the owned one, with their scenes (obs_canvas_enum_scenes) as checkboxes; scenes that contain a group are shown disabled (a group source cannot be shared with the original). Per selected scene import_scene() takes the refs, re-checks that the scene belongs to the chosen canvas and that the owned canvas has video, creates a new scene with a free name (\"Name\", \"Name (2)\", ...) directly in the owned canvas (obs_canvas_scene_create) and adds every item of the original bottom to top with obs_scene_add (sources shared, order kept), copying the item data like libobs duplicate_item_data: visibility, rot/alignment/bounds type+alignment/crop_to_bounds (get_info2), pos/scale/bounds from the original's saved relative values (relative_to_absolute, because get_info2 converts with the source canvas size, which is 0 when that canvas has no video), a copied scale of {0,0} or not finite is repaired like owned-vertical-canvas.zero-scale-repair (TASK-27), crop, scale filter, blending method and mode, show/hide transitions (private duplicates) with durations, lock and private settings; scene filters and scene private settings are copied too. The new items get the owned canvas size as scale_ref. No scene is created in or moved out of a foreign canvas; obs_scene_duplicate and obs_canvas_move_scene are not used (crash-20261019-1220, black-preview-20261019). The source canvas scene names are compared before and after (INV-6). Only compiled locally (plugin target built), not run in OBS."
@@ -1141,34 +1141,34 @@ nodes:
             reference: tests/test_canvas_scale_ref.cpp
             check: layout_import_rel_to_abs_inverts_libobs_conversion
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
+            run: "ctest --test-dir build_tests -C Release -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: layout_import_scale_keeps_displayed_size_across_refs
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
+            run: "ctest --test-dir build_tests -C Release -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: layout_import_nested_scene_and_broken_ref_scale_unscaled
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
+            run: "ctest --test-dir build_tests -C Release -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_canvas_scale_ref.cpp
             check: layout_import_reads_saved_relative_item
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
+            run: "ctest --test-dir build_tests -C Release -R 'canvas_scale_ref_|layout_import_', local run 2026-10-19; 7/9 failed against a stub CanvasScaleRef.cpp, 9/9 passed after implementation (TASK-26)"
             checked_at: 2026-10-19
           - kind: manual
-            reference: "OBS runtime check: import V Just Chatting from Aitum Vertical (Aitum disabled); the copy appears in the StreamMulticast Vertical Scenes tab with the shared webcam source and its items are drawn, GetSceneItemList shows finite scales, Aitum still lists its four V scenes with unchanged names, and closing OBS right after the import writes no crash file (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-26)"
+            reference: "OBS runtime check: import V Just Chatting from Aitum Vertical (Aitum disabled); the copy appears in the StreamMulticast Vertical Scenes tab with the shared webcam source and its items are drawn, GetSceneItemList shows finite scales, Aitum still lists its four V scenes with unchanged names, and closing OBS right after the import writes no crash file (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-26)"
             result: pending
       - id: ui-vertical-dock.scene-link
         behavior: "The Links tab has a 'Follow main scene' checkbox, a 'Transition:' combo (Follow main (default) / Cut / each frontend transition by name; a saved name that no longer exists shows as '<name> (missing)'; written with OwnedCanvas::set_transition_settings, then prepare_transition()), a 'Vertical stinger video' line edit with placeholder (auto) (empty = auto-detect) and Browse... plus a line naming the 16:9 stinger a chosen file applies to (custom stinger, else the current transition, else the first stinger), and one row per main-canvas scene (obs_frontend_get_scenes) with a combo: (auto) = no explicit entry, (keep current) = empty entry, or any vertical scene; a stored entry naming a deleted scene stays visible as '<name> (missing)'. Edits are written with OwnedCanvas::set_link_settings; follow_program_scene() runs at once on the checkbox toggle and when the edited row is the current program scene (other rows leave a manual Set active alone). The tab connects no libobs signals and keeps no libobs refs; it refreshes on show, on OBS_FRONTEND_EVENT_SCENE_LIST_CHANGED / TRANSITION_LIST_CHANGED and after the Scenes tab refreshes, and returns early after shutdown. The Scenes tab tooltip notes that Set active is overridden by the next main scene change. Only compiled locally (plugin target built), not run in OBS."
         verification:
           - kind: manual
-            reference: "OBS runtime check: switching the main scene switches the vertical preview; mapping a main scene to another V scene or (keep current) in the Links tab changes the behaviour; renaming a scene keeps its mapping (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-23)"
+            reference: "OBS runtime check: switching the main scene switches the vertical preview; mapping a main scene to another V scene or (keep current) in the Links tab changes the behaviour; renaming a scene keeps its mapping (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-23)"
             result: pending
       - id: ui-vertical-dock.link-gap-flag
         behavior: "On the Links tab every main scene row that find_link_gaps flags (no vertical partner in auto mode, or an explicit target that no longer exists) shows a warning icon with the tooltip 'No vertical scene: this main scene keeps the current vertical scene.' or 'Linked scene is missing.', and a label above the table reads 'N main scene(s) without a vertical scene' with the Qt plural form, so '1 main scene without a vertical scene' (hidden at 0). It is recomputed from the saved links on refresh, on the Follow checkbox toggle and after each row choice, without rebuilding the combos. Only compiled locally (plugin target built), not run in OBS."
@@ -1198,7 +1198,7 @@ nodes:
         behavior: "Dropdowns in the vertical dock (Links tab combos in table cells) and the endpoint dialog (Video canvas) carry no hard-coded colours, so the OBS theme styles them. Table-cell combos get a minimum contents length, a minimum column width and a row height from the combo sizeHint, so the theme's fixed input height plus margins cannot squash the selected text. Only compiled locally, not run in OBS."
         verification:
           - kind: manual
-            reference: "OBS runtime check: dropdown text is readable in the Links tab and in the endpoint dialog Video canvas selector with the OBS dark (Yami) and light themes (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-25)"
+            reference: "OBS runtime check: dropdown text is readable in the Links tab and in the endpoint dialog Video canvas selector with the OBS dark (Yami) and light themes (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-25)"
             result: pending
       - id: ui-vertical-dock.drag-edit
         behavior: "The preview edits the owned canvas' active scene like the OBS main preview (TASK-29): a left click selects the topmost visible, unlocked item (handles of the selected item are tested first, 6 px radius) or clears the selection on empty canvas; dragging moves it with snapping (8 widget px: canvas edges, centre lines, other visible items' edges; Ctrl held = no snap) or resizes it from 8 handles (corner keeps the aspect, Shift free, edge one axis, opposite side fixed, min 8 canvas px; bounds items change bounds, others scale; rotation, alignment and crop are never written) with live obs_sceneitem_set_pos/set_scale/set_bounds inside obs_sceneitem_defer_update_begin/end. Arrow keys nudge 1 px (Shift 10), Escape cancels a drag (restores the press transform), Ctrl+Z (exactly) pops the dock's undo stack (criterion ui-vertical-dock.undo-stack), Ctrl+Y and Ctrl+Shift+Z are no-ops, Delete does nothing; these keys are claimed via ShortcutOverride so OBS main-window shortcuts (Delete removes a main source, redo) never fire from the preview. A move event without the left button, focus loss or hiding ends a running drag (lost release). Hidden selected items get no outline; outline and handle sizes scale with the device pixel ratio and are drawn over the whole display, not clipped at the canvas edge. Resize/move cursors follow the handle and rotation. The draw callback outlines the selected item in red with 8 square handles (outline only when locked) and the hovered item thinly, using the solid base effect in canvas coordinates under the canvas ortho; it reads only cached corners under a mutex, never a scene or item pointer. One selection source (VerticalSelection owned by the dock, scene uuid + item id): a preview click selects the Sources row and loads the transform panel, a row selects in the preview; the panel reloads at most ~30 times per second during drags (item_transform) and forced on release; a scene change or removed item clears the selection. All scene/item refs live inside one UI-thread call through VerticalItemList::with_active_scene (INV-6 check there); shutdown drops the access, the drag and the overlay before the display is destroyed. Only compiled locally (plugin target built with SMULTI_STREAMLABS_TIKTOK OFF and ON), not run in OBS."
@@ -1210,7 +1210,7 @@ nodes:
         behavior: "Sources can be edited from the vertical dock (TASK-30). The Sources tab has Properties..., Filters... and Rename... buttons and a right-click menu on the list and on the preview's item (the preview selects the item under the cursor first): Properties... (also double-click on a row) / Filters... / Interact... (only when the source has OBS_SOURCE_INTERACTION) call obs_frontend_open_source_properties / filters / interaction; Rename... asks with QInputDialog, rejects empty and duplicate names (obs_get_source_by_name) and calls obs_source_set_name, and its text says the source is shared with the main canvas when a main-canvas scene contains it (obs_enum_scenes covers the main canvas only; renaming is global by design); Lock/Unlock uses obs_sceneitem_set_locked; the Transform submenu (Fit to canvas, Fill canvas, Reset transform, Center horizontally, Center vertically) computes with smulti::item_actions and writes in one defer_update block via obs_sceneitem_set_info2 + set_crop, refused for locked items. Add source is a menu: Existing source... (as before) and New source... (type picker over obs_enum_input_types2 without OBS_SOURCE_CAP_DISABLED / OBS_SOURCE_DEPRECATED and with video or audio output, default name = display name made unique, obs_source_create + obs_scene_add on the active scene of the owned canvas, our ref released, then the properties dialog opens); sources with OBS_SOURCE_MONITOR_BY_DEFAULT start with monitoring (OBS_MONITORING_TYPE_MONITOR_ONLY) like in OBS; the created source is an ordinary global OBS input that is only added to the vertical scene (the main window lists it under Add > Existing). Lock/Unlock refreshes the preview overlay. Every action resolves the item by scene uuid + id at click time (the uuid is captured together with the id before any menu or dialog event loop and refused when the active scene changed meanwhile) on the owned canvas' active scene (INV-6 check in with_scene_impl), takes and releases its refs in the same function and never holds a libobs ref across a dialog; selection stays in VerticalSelection. Only compiled locally (plugin target built with SMULTI_STREAMLABS_TIKTOK OFF and ON), not run in OBS."
         verification:
           - kind: manual
-            reference: "OBS runtime check: from the vertical dock open the webcam's properties and filters, rename a source (shared warning when the main canvas uses it), lock/unlock, apply the Transform presets, create a new Color Source and Browser source (Interact works for the browser) (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-30)"
+            reference: "OBS runtime check: from the vertical dock open the webcam's properties and filters, rename a source (shared warning when the main canvas uses it), lock/unlock, apply the Transform presets, create a new Color Source and Browser source (Interact works for the browser) (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-30)"
             result: pending
       - id: ui-vertical-dock.copy-transform
         behavior: "Transform > Copy transform to other vertical scenes (TASK-38), in the list and the preview menu, is disabled when the source is in no other scene of the owned canvas. On run it reads the origin item once (obs_sceneitem_get_info2 + get_crop, values only), enumerates the scenes of the owned canvas with obs_canvas_enum_scenes (never obs_enum_scenes, never the Aitum canvas: INV-6), plans with item_actions::plan_copy_transform, asks with a QMessageBox ('Apply to N scenes? Skipped: <scene> (<reason>)'), then looks every target up again by scene uuid + item id and writes set_info2 + set_crop inside defer_update (pos, rot, scale, alignment, bounds type/size/alignment, crop_to_bounds, crop; not visibility, lock, blending, scale filter or transitions). A locked or vanished target is reported, not fatal. The status line reads 'Transform copied to N scenes' plus the skipped list; then notify_change() and request_autosave('copy transform') once. The menu exec and the dialog hold the scene uuid by value, no libobs pointer across the dialog. Only compiled locally (plugin target built with SMULTI_STREAMLABS_TIKTOK OFF and ON), not run in OBS."
@@ -1222,7 +1222,7 @@ nodes:
         behavior: "Locking sources in the vertical editor (TASK-43). The native scene item lock (obs_sceneitem_set_locked / obs_sceneitem_locked) is the only lock state: it is saved by OBS in the scene collection and shared with the OBS sources dock and obs-websocket. Preview: a click selects the topmost visible item including locked ones (hit_item_selectable), but a locked item is never dragged, resized or nudged (lock_policy::can_edit / editable_ids gate the press, the handles, the hover cursor and the arrow keys; write_item still refuses a lock set meanwhile); its selection outline is dimmer (alpha 0.65) and dashed with no handles, so it is visible why dragging does nothing; its context menu (Properties, Filters, Lock/Unlock) still works. Sources tab: each row has a padlock in a right-hand zone (QStyledItemDelegate; a click in the zone toggles the lock and does not change the selection; tooltip Lock / Unlock; the row data mirrors obs_sceneitem_locked on every refresh); the item menus (list and preview) offer Lock / Unlock, Lock all items in this scene and Unlock all items in this scene, and so does a right-click on the empty part of the list (set_all_locked writes only flags that differ, per lock_policy::lock_all_changes, status 'Locked N items.'). The scene signal item_locked is connected with the other scene signals (queued, coalesced refresh) and disconnected with them on scene switch, detach and shutdown, so a lock changed in the OBS sources dock or by obs-websocket shows at once. The Transform panel (Fit, Fill, Apply) refuses locked items through the same gate and shows its controls read-only while the loaded item is locked (also when the lock changes in the OBS sources dock). Copy transform skips locked targets and the status line reads 'Skipped N (M locked): ...'. Lock changes request an autosave ('item lock', 'lock all items', 'unlock all items'). Multi-selection (TASK-14, ui-vertical-dock.multi-select): a group drag or nudge moves only the unlocked selected items; locked members stay. Only compiled locally (plugin target built), not run in OBS."
         verification:
           - kind: manual
-            reference: "OBS runtime check: lock an item in the vertical editor (padlock in the Sources tab or right-click > Lock), try to drag it, resize it and nudge it with the arrow keys and confirm it stays with a dashed dim outline; lock another one in the OBS sources dock (or obs-websocket SetSceneItemLocked) and confirm the plugin padlock follows; Lock all / Unlock all; copy transform skips locked scenes and reports the count (not run in this session; plugin target compiled with cmake --build on the BUILD_TESTING=ON tests build, target streammulticast, TASK-43)"
+            reference: "OBS runtime check: lock an item in the vertical editor (padlock in the Sources tab or right-click > Lock), try to drag it, resize it and nudge it with the arrow keys and confirm it stays with a dashed dim outline; lock another one in the OBS sources dock (or obs-websocket SetSceneItemLocked) and confirm the plugin padlock follows; Lock all / Unlock all; copy transform skips locked scenes and reports the count (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-43)"
             result: pending
       - id: ui-vertical-dock.undo-stack
         behavior: "One plugin-local undo_stack::Stack (depth kDepth 50; OBS's own undo only covers the main canvas) is owned by VerticalCanvasDock and passed by reference to CanvasPreview, TransformEditor and VerticalItemList; it is the only undo history. Each edit pushes the full transform plus the raw obs bounds type, read from libobs BEFORE it (restored verbatim, so a stretch/width/height/max bounds item keeps its type), only when the transform really changed: a drag (move or resize) at release (read once at press), the first nudge of a burst, the transform panel's Apply, Fit and Fill, and the Sources presets Fit, Fill, Reset, Center H and Center V. stack.sync({owned canvas uuid, active scene uuid}) runs before every push and every pop, so a scene switch (also synced when the active scene listener fires), a collection change and a canvas removal drop the history; clear() also runs in CanvasPreview::shutdown, the dock's shutdown_preview and detach_scene_signals (queued to the UI thread when called from another thread). Ctrl+Z calls VerticalCanvasDock::undo_last from the preview key handler (the preview claims Ctrl+Z in ShortcutOverride, so the dock QShortcut with Qt::WidgetWithChildrenShortcut cannot fire for the same press) or from that QShortcut while another dock child has focus: it syncs, pops, runs undo_stack::plan_restore against the current items and writes the result with write_item_state (lock_policy::may_write), never straight from the step. A step whose items are all locked or removed is consumed and the Sources tab shows 'Nothing to undo (items locked or removed)'. Ctrl+Z is ignored during a drag. Possible OBS main-window ambiguity: our Qt::WidgetWithChildrenShortcut and OBS's window-level Undo action could be treated by Qt as an ambiguous overload and fire neither when focus is in the Sources list or on the panel buttons (no event filter added; HG-5 decides). Only compiled locally (plugin target built with SMULTI_STREAMLABS_TIKTOK OFF), not run in OBS."
@@ -1260,49 +1260,49 @@ nodes:
             reference: tests/test_streamlabs_login.cpp
             check: streamlabs_login_pkce_challenge_known_vector
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
+            run: "ctest --test-dir build_tests -C Release -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_streamlabs_login.cpp
             check: streamlabs_login_url_has_port_and_challenge
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
+            run: "ctest --test-dir build_tests -C Release -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_streamlabs_login.cpp
             check: streamlabs_login_callback_parses_code
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
+            run: "ctest --test-dir build_tests -C Release -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_streamlabs_login.cpp
             check: streamlabs_login_callback_rejects_failure
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
+            run: "ctest --test-dir build_tests -C Release -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_streamlabs_login.cpp
             check: streamlabs_login_exchange_parses_token
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
+            run: "ctest --test-dir build_tests -C Release -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_streamlabs_login.cpp
             check: streamlabs_login_exchange_error_has_no_secrets
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
+            run: "ctest --test-dir build_tests -C Release -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_streamlabs_login.cpp
             check: streamlabs_desktop_token_scan_last_match
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
+            run: "ctest --test-dir build_tests -C Release -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_streamlabs_login.cpp
             check: streamlabs_desktop_token_scan_rejects_non_hex
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
+            run: "ctest --test-dir build_tests -C Release -R 'streamlabs_login_|streamlabs_desktop_|streamlabs_tiktok_', local run 2026-10-20; 8/8 new cases failed against a stub StreamlabsLogin.cpp, 25/25 passed after; full ctest 155/155 (TASK-32)"
             checked_at: 2026-10-20
     status: building
   - id: streamlabs-login-flow
@@ -1338,61 +1338,61 @@ nodes:
             reference: tests/test_alert_policy.cpp
             check: alert_policy_reconnecting_raises_warning
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
             check: alert_policy_failed_hard_raises_critical
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
             check: alert_policy_dropped_frames_over_threshold_raises
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
             check: alert_policy_dropped_frames_below_threshold_silent
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
             check: alert_policy_low_bitrate_after_15s_raises
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
             check: alert_policy_short_bitrate_dip_silent
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
             check: alert_policy_startup_grace
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
             check: alert_policy_hysteresis_clears_after_hold
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
             check: alert_policy_raise_is_edge_triggered
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
             check: alert_policy_counter_reset_no_negative
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
@@ -1431,7 +1431,7 @@ nodes:
             reference: tests/test_alert_policy.cpp
             check: alert_event_payload_has_no_secrets
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
       - id: alert-policy.settings
         behavior: "AlertSettings {sound_enabled=false, websocket_enabled=true} round-trips through obs_data (alerts.json); missing keys keep the defaults. alert_sound_allowed allows at most one sound per 30 s across endpoints."
@@ -1440,13 +1440,13 @@ nodes:
             reference: tests/test_alert_policy.cpp
             check: alert_settings_roundtrip
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_alert_policy.cpp
             check: sound_throttle_once_per_30s
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
+            run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
     status: building
   - id: alert-monitor
@@ -1503,31 +1503,31 @@ nodes:
             reference: tests/test_safe_zone.cpp
             check: safe_zone_tiktok_1080x1920_matches_table
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
+            run: "ctest --test-dir build_tests -C Release -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_safe_zone.cpp
             check: safe_zone_scales_with_canvas
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
+            run: "ctest --test-dir build_tests -C Release -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_safe_zone.cpp
             check: safe_zone_off_is_empty
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
+            run: "ctest --test-dir build_tests -C Release -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_safe_zone.cpp
             check: safe_zone_snap_item_matches_safe_rect
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
+            run: "ctest --test-dir build_tests -C Release -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_safe_zone.cpp
             check: safe_zone_profile_string_roundtrip
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
+            run: "ctest --test-dir build_tests -C Release -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
             checked_at: 2026-10-20
     status: building
   - id: collection-autosave
@@ -1549,37 +1549,37 @@ nodes:
             reference: tests/test_autosave_policy.cpp
             check: autosave_debounces_burst_into_one_save
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
+            run: "ctest --test-dir build_tests -C Release -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_autosave_policy.cpp
             check: autosave_fires_after_delay
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
+            run: "ctest --test-dir build_tests -C Release -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_autosave_policy.cpp
             check: autosave_blocked_drops_requests
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
+            run: "ctest --test-dir build_tests -C Release -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_autosave_policy.cpp
             check: autosave_unblock_does_not_fire_stale_request
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
+            run: "ctest --test-dir build_tests -C Release -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_autosave_policy.cpp
             check: autosave_max_wait_caps_continuous_edits
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
+            run: "ctest --test-dir build_tests -C Release -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_autosave_policy.cpp
             check: autosave_due_fires_once
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
+            run: "ctest --test-dir build_tests -C Release -R autosave_, local run 2026-10-20; stub AutosavePolicy: 6/6 failed, 6/6 passed after implementation; full ctest 161/161 (TASK-33)"
             checked_at: 2026-10-20
       - id: collection-autosave.survives-crash
         behavior: "After a drag in the vertical preview and about 3 s of waiting, killing obs64.exe and starting OBS again shows the new item position."
@@ -1629,7 +1629,7 @@ nodes:
             reference: tests/test_endpoint_roundtrip.cpp
             check: endpoint_roundtrip_preserves_all_fields
             result: passed
-            run: "ctest -C RelWithDebInfo (BUILD_TESTING=ON tests build), local run 2026-10-19 (WU1 commit)"
+            run: "ctest --test-dir build_tests -C RelWithDebInfo, local run 2026-10-19 (WU1 commit)"
             checked_at: 2026-10-19
       - id: test-harness.per-case-selection
         behavior: "ctest -R <prefix> selects individual cases: every SMULTI_TEST case is its own ctest test, registered at configure time from the test sources."
@@ -1638,7 +1638,7 @@ nodes:
             reference: tests/TestRunner.hpp
             check: run_one
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -N lists 36 tests (34 cases + streammulticast_tests + harness_unknown_case_fails); full ctest 36/36 passed; -R endpoint_roundtrip runs 1 test; local run 2026-10-19"
+            run: "ctest --test-dir build_tests -C Release -N lists 36 tests (34 cases + streammulticast_tests + harness_unknown_case_fails); full ctest 36/36 passed; -R endpoint_roundtrip runs 1 test; local run 2026-10-19"
             checked_at: 2026-10-19
     status: building
   - id: build-ci
@@ -1693,37 +1693,37 @@ nodes:
             reference: tests/test_layout_math.cpp
             check: layout_fit_landscape_into_portrait
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R layout_, local run 2026-10-19; build failed before implementation (missing LayoutMath.cpp), 5/5 passed after (TASK-9)"
+            run: "ctest --test-dir build_tests -C Release -R layout_, local run 2026-10-19; build failed before implementation (missing LayoutMath.cpp), 5/5 passed after (TASK-9)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_layout_math.cpp
             check: layout_fill_landscape_into_portrait_center_crops
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R layout_, local run 2026-10-19; build failed before implementation (missing LayoutMath.cpp), 5/5 passed after (TASK-9)"
+            run: "ctest --test-dir build_tests -C Release -R layout_, local run 2026-10-19; build failed before implementation (missing LayoutMath.cpp), 5/5 passed after (TASK-9)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_layout_math.cpp
             check: layout_fit_same_aspect_is_exact
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R layout_, local run 2026-10-19; build failed before implementation (missing LayoutMath.cpp), 5/5 passed after (TASK-9)"
+            run: "ctest --test-dir build_tests -C Release -R layout_, local run 2026-10-19; build failed before implementation (missing LayoutMath.cpp), 5/5 passed after (TASK-9)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_layout_math.cpp
             check: layout_clamp_crop_never_exceeds_source
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R layout_, local run 2026-10-19; build failed before implementation (missing LayoutMath.cpp), 5/5 passed after (TASK-9)"
+            run: "ctest --test-dir build_tests -C Release -R layout_, local run 2026-10-19; build failed before implementation (missing LayoutMath.cpp), 5/5 passed after (TASK-9)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_layout_math.cpp
             check: layout_zero_source_size_is_identity
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R layout_, local run 2026-10-19; build failed before implementation (missing LayoutMath.cpp), 5/5 passed after (TASK-9)"
+            run: "ctest --test-dir build_tests -C Release -R layout_, local run 2026-10-19; build failed before implementation (missing LayoutMath.cpp), 5/5 passed after (TASK-9)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_map_roundtrip
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
     status: building
   - id: preview-edit
@@ -1743,97 +1743,97 @@ nodes:
             reference: tests/test_preview_edit.cpp
             check: preview_edit_map_roundtrip
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_hit_topmost_wins
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_hit_skips_locked_hidden
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_hit_rotated_box
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_handle_hit
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_move_snaps_to_edge
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_move_snaps_to_center
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_move_ctrl_disables_snap
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_resize_corner_keeps_aspect
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_resize_shift_free
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_resize_edge_one_axis
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_resize_bounds_item
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_resize_min_size
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_nudge
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_nudge_burst_coalesces_undo
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R preview_edit_, local run 2026-10-19; link failed before implementation (missing nudge_begins_step/end_nudge_burst), 16/16 passed after; full ctest 136/136 (TASK-29 fix round 1)"
+            run: "ctest --test-dir build_tests -C Release -R preview_edit_, local run 2026-10-19; link failed before implementation (missing nudge_begins_step/end_nudge_burst), 16/16 passed after; full ctest 136/136 (TASK-29 fix round 1)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_preview_edit.cpp
             check: preview_edit_drag_needs_left_button
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R preview_edit_, local run 2026-10-19; link failed before implementation (missing nudge_begins_step/end_nudge_burst), 16/16 passed after; full ctest 136/136 (TASK-29 fix round 1)"
+            run: "ctest --test-dir build_tests -C Release -R preview_edit_, local run 2026-10-19; link failed before implementation (missing nudge_begins_step/end_nudge_burst), 16/16 passed after; full ctest 136/136 (TASK-29 fix round 1)"
             checked_at: 2026-10-19
       - id: preview-edit.snap-safe-zone
         behavior: "move_position snaps the moved box's edges to the safe-zone pseudo item (safe_zone_snap_item) passed in `others`, exactly like any other item's edges; Ctrl disables it. The API is unchanged."
@@ -1842,7 +1842,7 @@ nodes:
             reference: tests/test_safe_zone.cpp
             check: preview_edit_move_snaps_to_safe_zone_edge
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
+            run: "ctest --test-dir build_tests -C Release -R 'safe_zone_|preview_edit_', local run 2026-10-20; 6/6 new cases failed against a stub SafeZone.cpp, 22/22 passed after; full ctest 194/194; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-37)"
             checked_at: 2026-10-20
     status: building
   - id: lock-policy
@@ -1862,49 +1862,49 @@ nodes:
             reference: tests/test_vertical_lock.cpp
             check: vertical_lock_drag_skips_locked
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_lock_, local run 2026-10-20; 5/5 failed against stub LockPolicy.cpp / stub hit_item_selectable / stub skipped_locked_count, 5/5 passed after; full ctest 209/209 (TASK-43)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_lock_, local run 2026-10-20; 5/5 failed against stub LockPolicy.cpp / stub hit_item_selectable / stub skipped_locked_count, 5/5 passed after; full ctest 209/209 (TASK-43)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_lock.cpp
             check: vertical_lock_multiselect_moves_unlocked_only
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_lock_, local run 2026-10-20; 5/5 failed against stub LockPolicy.cpp / stub hit_item_selectable / stub skipped_locked_count, 5/5 passed after; full ctest 209/209 (TASK-43)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_lock_, local run 2026-10-20; 5/5 failed against stub LockPolicy.cpp / stub hit_item_selectable / stub skipped_locked_count, 5/5 passed after; full ctest 209/209 (TASK-43)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_lock.cpp
             check: vertical_lock_nudge_ignored_when_locked
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_lock_, local run 2026-10-20; 5/5 failed against stub LockPolicy.cpp / stub hit_item_selectable / stub skipped_locked_count, 5/5 passed after; full ctest 209/209 (TASK-43)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_lock_, local run 2026-10-20; 5/5 failed against stub LockPolicy.cpp / stub hit_item_selectable / stub skipped_locked_count, 5/5 passed after; full ctest 209/209 (TASK-43)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_lock.cpp
             check: vertical_lock_copy_transform_skips_locked_targets
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_lock_, local run 2026-10-20; 5/5 failed against stub LockPolicy.cpp / stub hit_item_selectable / stub skipped_locked_count, 5/5 passed after; full ctest 209/209 (TASK-43)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_lock_, local run 2026-10-20; 5/5 failed against stub LockPolicy.cpp / stub hit_item_selectable / stub skipped_locked_count, 5/5 passed after; full ctest 209/209 (TASK-43)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_lock.cpp
             check: vertical_lock_all_unlock_all_flags
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_lock_, local run 2026-10-20; 5/5 failed against stub LockPolicy.cpp / stub hit_item_selectable / stub skipped_locked_count, 5/5 passed after; full ctest 209/209 (TASK-43)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_lock_, local run 2026-10-20; 5/5 failed against stub LockPolicy.cpp / stub hit_item_selectable / stub skipped_locked_count, 5/5 passed after; full ctest 209/209 (TASK-43)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_lock.cpp
             check: vertical_lock_pick_prefers_unlocked_below_locked_overlay
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_lock_, local run 2026-10-20 (fix round 1); with the gate mutated (may_write always true) 5 of 8 fail, 8/8 pass restored; full ctest 212/212 (TASK-43)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_lock_, local run 2026-10-20 (fix round 1); with the gate mutated (may_write always true) 5 of 8 fail, 8/8 pass restored; full ctest 212/212 (TASK-43)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_lock.cpp
             check: vertical_lock_plan_nudge_moves_unlocked_only
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_lock_, local run 2026-10-20 (fix round 1); with the gate mutated (may_write always true) 5 of 8 fail, 8/8 pass restored; full ctest 212/212 (TASK-43)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_lock_, local run 2026-10-20 (fix round 1); with the gate mutated (may_write always true) 5 of 8 fail, 8/8 pass restored; full ctest 212/212 (TASK-43)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_vertical_lock.cpp
             check: vertical_lock_write_gate_refuses_locked
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R vertical_lock_, local run 2026-10-20 (fix round 1); with the gate mutated (may_write always true) 5 of 8 fail, 8/8 pass restored; full ctest 212/212 (TASK-43)"
+            run: "ctest --test-dir build_tests -C Release -R vertical_lock_, local run 2026-10-20 (fix round 1); with the gate mutated (may_write always true) 5 of 8 fail, 8/8 pass restored; full ctest 212/212 (TASK-43)"
             checked_at: 2026-10-20
     status: building
   - id: item-actions
@@ -1924,37 +1924,37 @@ nodes:
             reference: tests/test_item_actions.cpp
             check: item_actions_fit_canvas
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_item_actions.cpp
             check: item_actions_fill_canvas
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_item_actions.cpp
             check: item_actions_reset
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_item_actions.cpp
             check: item_actions_center_h
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_item_actions.cpp
             check: item_actions_center_v
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_item_actions.cpp
             check: item_actions_unique_name
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_item_actions.cpp
@@ -1975,37 +1975,37 @@ nodes:
             reference: tests/test_item_actions.cpp
             check: item_actions_copy_transform_targets_other_scenes_with_source
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_item_actions.cpp
             check: item_actions_copy_transform_skips_origin_scene
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_item_actions.cpp
             check: item_actions_copy_transform_skips_duplicate_instances
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_item_actions.cpp
             check: item_actions_copy_transform_skips_locked
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_item_actions.cpp
             check: item_actions_copy_transform_matches_by_uuid_not_name
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
             checked_at: 2026-10-20
           - kind: automated
             reference: tests/test_item_actions.cpp
             check: item_actions_copy_transform_no_targets_when_unique
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
+            run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
             checked_at: 2026-10-20
       - id: item-actions.scene-layout-plan
         behavior: "plan_scene_layout(items, main_canvas, vertical_canvas, mode) maps a whole main composition onto the vertical canvas with ONE uniform scale s and offset o, so relative positions survive: Fit takes s and o from layout::fit(main, vertical) (letterbox); Fill and Crop take s = layout::fill(main, vertical).scale_x and o = ((vw - mw*s)/2, (vh - mh*s)/2). Per item pos' = pos*s + o, scale' = scale*s, bounds' = bounds*s; rotation, alignment, bounds_type, bounds_alignment and crop are kept. Crop additionally trims items with rotation 0, bounds_type None, top-left alignment and positive scale: the source crop grows by the overflow in whole source pixels (truncated) through layout::clamp_crop and pos moves by the cropped amount, trimmed = true when the crop changed; every other item is placed like Fill with trimmed = false. A zero-sized canvas returns the items unchanged. Every overflow is clamped to the source axis size before the integer cast, so extreme or non-finite positions cannot overflow and at least one source pixel is always kept. Pure: item transforms are read from libobs by the adapter and never stored."
@@ -2150,67 +2150,67 @@ nodes:
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_parse_start_ok
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_parse_start_missing_key_is_error
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_parse_start_error_message_has_no_secrets
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation; with the JSON pre-check removed the case failed (libobs logged the key fragment), restored 11/11 passed (TASK-28); fix round 1: 10 of 11 hostile shapes passed the old check and leaked via the libobs log, hardened check 16/16 passed"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation; with the JSON pre-check removed the case failed (libobs logged the key fragment), restored 11/11 passed (TASK-28); fix round 1: 10 of 11 hostile shapes passed the old check and leaked via the libobs log, hardened check 16/16 passed"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_parse_info_can_be_live
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_parse_end_success
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_search_appends_other
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_search_truncates_25
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_import_generator_config_token
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_import_rejects_empty_token
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_start_request_fields
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19; configure failed before implementation (missing src/core/StreamlabsTikTok.cpp), 11/11 passed after (TASK-28)"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_import_detects_plugin_config
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
+            run: "ctest --test-dir build_tests -C Release -R 'preview_edit_|streamlabs_tiktok_', local run 2026-10-19; 15/15 new cases failed against a stub PreviewEdit.cpp / unchanged import, 31/31 passed after; full ctest 134/134 (TASK-29)"
             checked_at: 2026-10-19
     status: building
   - id: streamlabs-token-vault
@@ -2251,31 +2251,31 @@ nodes:
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_session_unadopted_ends_only_that_id
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_session_never_ends_twice
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_session_cancelled_end_retried_at_shutdown
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_session_start_reply_during_shutdown_is_ended
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
             checked_at: 2026-10-19
           - kind: automated
             reference: tests/test_streamlabs_tiktok.cpp
             check: streamlabs_tiktok_session_busy_for_other_endpoint
             result: passed
-            run: "ctest -C Release (BUILD_TESTING=ON tests build) -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
+            run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
             checked_at: 2026-10-19
     status: building
   - id: undo-stack
