@@ -74,12 +74,9 @@ All three run **at the same time**, from the same OBS scene.
 
 ## Not yet available (planned)
 
-- Per-output **resolution + FPS** (currently global)
-- Per-output **health-score** with auto-failover routing
-- **Stream info push** (set title / tags / category across platforms via OAuth)
+- **Encoder sharing** between endpoints with identical settings
+- **Drag-to-reorder** for endpoint cards
 - Per-output **recording split**
-- **Discord webhook alerts** on output failure
-- **macOS + Linux** builds
 
 ---
 
@@ -99,14 +96,14 @@ That's it. Building from source is **only** for contributors who want to modify 
 1. Open the **Multistream** dock (`View → Docks → Multistream`)
 2. **Configure** tab → **+ Add Endpoint**
 3. Either click **Import from OBS** to pull the server URL + stream key from your active OBS profile, OR pick a template and paste the stream key manually
-4. Choose **Output Orientation**:
-   - `Source (match OBS canvas)` — your normal horizontal stream
-   - `Vertical 1080×1920 — Letterbox` — for TikTok / Shorts / Reels endpoints
-6. Pick encoder backend + bitrate
-7. Decide whether this endpoint auto-starts with OBS's main "Start Streaming" (the **Linked to main** checkbox)
-8. Save, then switch to the **Health** tab to watch all outputs live
+4. Choose the **Video canvas**:
+   - `Main canvas` — the normal OBS canvas, for your horizontal stream
+   - `StreamMulticast Vertical` — the plugin-owned 9:16 canvas, for TikTok / Shorts / Reels endpoints (edit it in its own dock, see below). Any other canvas that OBS lists can be picked too
+5. Pick encoder backend + bitrate
+6. Decide whether this endpoint auto-starts with OBS's main "Start Streaming" (the **Linked to main** checkbox)
+7. Save, then switch to the **Health** tab to watch all outputs live
 
-**Parallel horizontal + vertical example:** add Endpoint 1 = Twitch (Source orientation, NVENC 6 Mbit), Endpoint 2 = TikTok (Vertical 1080×1920, x264 2.5 Mbit), enable Linked-to-main on both → click OBS's native "Start Streaming" and both go live at once.
+**Parallel horizontal + vertical example:** add Endpoint 1 = Twitch (Main canvas, NVENC 6 Mbit), Endpoint 2 = TikTok (StreamMulticast Vertical canvas, x264 2.5 Mbit), enable Linked-to-main on both → click OBS's native "Start Streaming" and both go live at once.
 
 Pair with [Stream Health Doctor](https://tools.avanatro.com/stream-health/) for deeper per-output telemetry in a separate browser window on a second monitor.
 
@@ -212,6 +209,17 @@ Output: `build_x64\RelWithDebInfo\streammulticast.dll` (≈230 KB). The install 
 
 GitHub Actions builds Windows-x64 on every push to `main` and produces release artifacts when you push a `v*` tag. See `.github/workflows/build-windows.yaml`.
 
+The build runs as a two-variant matrix on the Streamlabs TikTok flag (`SMULTI_STREAMLABS_TIKTOK`):
+
+- **OFF** (the shipped default): builds the plugin, runs the unit tests with `ctest`, and produces the release artifact.
+- **ON**: a compile check of the opt-in Streamlabs TikTok path only. It is never published.
+
+A separate secret-scan job (gitleaks) runs alongside the build, and the release job waits for both the build and the scan.
+
+### Code signing
+
+The Windows DLL is **not code-signed today**: no signing is configured in CI. Signing through the [SignPath Foundation](https://signpath.org/) (free for open-source projects) is a planned step, not a finished one. Until then, verify downloads against the [Releases page](https://github.com/avanatro/StreamMulticast/releases) and expect Windows SmartScreen to warn about an unknown publisher.
+
 </details>
 
 ---
@@ -220,7 +228,7 @@ GitHub Actions builds Windows-x64 on every push to `main` and produces release a
 
 Native C++17 plugin against `libobs`, Qt 6 for the dock. Single-source / multi-encoder design: the OBS main video mix is tapped once, then N parallel `obs_encoder_t` instances feed N parallel `obs_output_t` RTMP outputs. Per-endpoint bitrate, audio bitrate, encoder backend and orientation are independent.
 
-For Vertical-Letterbox endpoints, `obs_output_set_video_conversion()` rescales the output to 1080×1920 with OBS's built-in scale-to-fit (letterbox). Source-orientation endpoints stream the canvas at its native resolution.
+Each endpoint is bound to a video canvas. At start the plugin resolves the chosen canvas, takes its video, and attaches the endpoint's encoder to it; it does not rescale the frame. An endpoint on the main canvas streams the main canvas at its native resolution. An endpoint on the plugin-owned `StreamMulticast Vertical` canvas (9:16) streams that canvas, which you lay out yourself in its dock. If the chosen canvas no longer exists, the endpoint refuses to start and the Health tab shows the reason; if the canvas is removed while live, the endpoint stops without reconnecting.
 
 Threading: a background `HealthSampler` thread polls each output at 2 Hz; the Qt UI reads thread-safe snapshots on the main thread (Qt::QueuedConnection).
 
