@@ -343,9 +343,10 @@ ImportOutcome import_scene(OwnedCanvas &owned, const ImportSelection &sel)
 	obs_data_array_t *orig_items = nullptr;
 
 	do {
-		/* Never import from the owned or the main canvas. */
-		if (src == dst || sel.canvas_uuid == dst_uuid ||
-		    (obs_canvas_get_flags(src) & static_cast<uint32_t>(MAIN)) != 0) {
+		/* Never import from the owned canvas; never from the main canvas unless the caller opted in explicitly
+		 * (create-from-main). The source canvas is only read in both cases (INV-6 check below). */
+		const bool is_main = (obs_canvas_get_flags(src) & static_cast<uint32_t>(MAIN)) != 0;
+		if (src == dst || sel.canvas_uuid == dst_uuid || (is_main && !sel.allow_main_source)) {
 			result = failed(out, "This canvas cannot be an import source.");
 			break;
 		}
@@ -385,7 +386,8 @@ ImportOutcome import_scene(OwnedCanvas &owned, const ImportSelection &sel)
 		 * libobs canvas move (it leaves the scene's context mutex pointing into the destination canvas,
 		 * which obs_canvas_destroy frees before the scene's deferred destroy: use-after-free on close). */
 		const std::string wanted = item_actions::unique_name(
-			sel.scene_name, [&](const std::string &n) { return canvas_has_name(dst, n); }, " (", ")");
+			sel.target_name.empty() ? sel.scene_name : sel.target_name,
+			[&](const std::string &n) { return canvas_has_name(dst, n); }, " (", ")");
 		copy = obs_canvas_scene_create(dst, wanted.c_str());
 		if (!copy) {
 			result = failed(out, "Could not create the scene in the vertical canvas.");

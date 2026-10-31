@@ -8,9 +8,12 @@ GPLv2 — see LICENSE for full text.
 #include "VerticalSceneList.hpp"
 
 #include "../core/ItemActions.hpp"
+#include "../core/LockPolicy.hpp"
 #include "../pipeline/Autosave.hpp"
+#include "../pipeline/CanvasLookup.hpp"
 #include "../pipeline/CanvasSceneNames.hpp"
 #include "../pipeline/OwnedCanvas.hpp"
+#include "../plugin-support.h"
 #include "ImportScenesDialog.hpp"
 
 #include <obs.h>
@@ -18,6 +21,10 @@ GPLv2 — see LICENSE for full text.
 #include <QtCore/QMetaObject>
 #include <QtCore/QStringList>
 #include <QtGui/QFont>
+#include <QtWidgets/QComboBox>
+#include <QtWidgets/QDialog>
+#include <QtWidgets/QDialogButtonBox>
+#include <QtWidgets/QFormLayout>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QInputDialog>
 #include <QtWidgets/QLabel>
@@ -27,7 +34,9 @@ GPLv2 — see LICENSE for full text.
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QVBoxLayout>
 
+#include <algorithm>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace smulti {
@@ -36,6 +45,157 @@ namespace {
 
 constexpr const char *kSignals[] = {"source_add", "source_remove", "source_rename", "channel_change"};
 constexpr const char *kNewSceneBase = "V Scene";
+
+/* ---- create vertical from main scene: adapter between libobs items and item_actions::plan_scene_layout ---- */
+
+/** Uuid of the main canvas ("" when libobs lists none). */
+std::string main_canvas_uuid()
+{
+	for (const CanvasInfo &info : snapshot_canvases())
+		if (info.is_main)
+			return info.uuid;
+	return {};
+}
+
+/** Scene names of the main canvas, sorted. Takes and releases its own canvas reference. */
+std::vector<std::string> main_canvas_scene_names(const std::string &uuid)
+{
+	std::vector<std::string> names;
+	if (obs_canvas_t *c = acquire_canvas(uuid)) {
+		names = canvas_scene_names(c);
+		obs_canvas_release(c);
+	}
+	std::sort(names.begin(), names.end());
+	return names;
+}
+
+item_actions::BoundsType to_bounds_type(obs_bounds_type t)
+{
+	switch (t) {
+	case OBS_BOUNDS_NONE:
+		return item_actions::BoundsType::None;
+	case OBS_BOUNDS_SCALE_OUTER:
+		return item_actions::BoundsType::ScaleOuter;
+	default: /* inner and the other bounded types: "has bounds"; the raw type is written back unchanged */
+		return item_actions::BoundsType::ScaleInner;
+	}
+}
+
+struct LayoutRead {
+	std::vector<item_actions::SceneItemTransform> items;
+	std::unordered_map<int64_t, obs_bounds_type> raw_bounds; ///< the plan keeps the bounds type: write the raw one
+};
+
+/** Reads one top-level item as it is (groups / nested scenes are single items, never entered). */
+bool read_layout_item(obs_scene_t *, obs_sceneitem_t *item, void *param)
+{
+	auto *out = static_cast<LayoutRead *>(param);
+	obs_transform_info info = {};
+	obs_sceneitem_get_info2(item, &info);
+	obs_sceneitem_crop crop = {};
+	obs_sceneitem_get_crop(item, &crop);
+
+	item_actions::SceneItemTransform it;
+	it.id = obs_sceneitem_get_id(item);
+	it.t.pos = {info.pos.x, info.pos.y};
+	it.t.rot = info.rot;
+	it.t.scale = {info.scale.x, info.scale.y};
+	it.t.alignment = info.alignment;
+	it.t.bounds_type = to_bounds_type(info.bounds_type);
+	it.t.bounds = {info.bounds.x, info.bounds.y};
+	it.t.bounds_alignment = info.bounds_alignment;
+	it.t.crop = {crop.left, crop.top, crop.right, crop.bottom};
+	/* Uncropped base size; 0 (audio-only source, not ready yet) simply means "not trimmed". */
+	obs_source_t *src = obs_sceneitem_get_source(item); // owned by the item, no ref taken
+	if (src)
+		it.source = {obs_source_get_base_width(src), obs_source_get_base_height(src)};
+	out->items.push_back(it);
+	out->raw_bounds[it.id] = info.bounds_type;
+	return true;
+}
+
+struct LayoutWrite {
+	std::unordered_map<int64_t, const item_actions::ScenePlacement *> by_id;
+	const std::unordered_map<int64_t, obs_bounds_type> *raw_bounds = nullptr;
+	size_t written = 0;
+	size_t locked = 0;
+};
+
+/** Same write as VerticalItemList::apply_transform (one deferred set_info2 + set_crop), behind the lock gate. */
+bool write_layout_item(obs_scene_t *, obs_sceneitem_t *item, void *param)
+{
+	auto *w = static_cast<LayoutWrite *>(param);
+	const auto found = w->by_id.find(obs_sceneitem_get_id(item));
+	if (found == w->by_id.end())
+		return true;
+	if (!lock_policy::may_write(obs_sceneitem_locked(item))) {
+		++w->locked;
+		return true;
+	}
+	const item_actions::Transform &t = found->second->t;
+	obs_transform_info info = {};
+	obs_sceneitem_get_info2(item, &info); // keeps crop_to_bounds
+	vec2_set(&info.pos, t.pos.x, t.pos.y);
+	info.rot = t.rot;
+	vec2_set(&info.scale, t.scale.x, t.scale.y);
+	info.alignment = t.alignment;
+	const auto raw = w->raw_bounds->find(found->first);
+	if (raw != w->raw_bounds->end())
+		info.bounds_type = raw->second;
+	vec2_set(&info.bounds, t.bounds.x, t.bounds.y);
+	info.bounds_alignment = t.bounds_alignment;
+	obs_sceneitem_crop crop = {};
+	crop.left = t.crop.left;
+	crop.top = t.crop.top;
+	crop.right = t.crop.right;
+	crop.bottom = t.crop.bottom;
+
+	obs_sceneitem_defer_update_begin(item);
+	obs_sceneitem_set_info2(item, &info);
+	obs_sceneitem_set_crop(item, &crop);
+	obs_sceneitem_defer_update_end(item);
+	++w->written;
+	return true;
+}
+
+struct LayoutResult {
+	bool ok = false;
+	size_t written = 0;
+	size_t locked = 0;
+	size_t trimmed = 0;
+};
+
+/** Lays out the freshly imported scene `scene_name` of the owned canvas once (Fill / Crop are not idempotent). */
+LayoutResult lay_out_new_scene(obs_canvas_t *dst, const std::string &scene_name, item_actions::SceneLayout mode)
+{
+	LayoutResult res;
+	obs_video_info main_ovi = {};
+	obs_video_info vert_ovi = {};
+	if (!obs_get_video_info(&main_ovi) || !obs_canvas_get_video_info(dst, &vert_ovi))
+		return res;
+	obs_scene_t *scene = obs_canvas_get_scene_by_name(dst, scene_name.c_str()); // owned canvas only
+	if (!scene)
+		return res;
+
+	LayoutRead read;
+	obs_scene_enum_items(scene, read_layout_item, &read);
+	const std::vector<item_actions::ScenePlacement> plan = item_actions::plan_scene_layout(
+		read.items, {main_ovi.base_width, main_ovi.base_height}, {vert_ovi.base_width, vert_ovi.base_height}, mode);
+
+	LayoutWrite write;
+	write.raw_bounds = &read.raw_bounds;
+	for (const item_actions::ScenePlacement &p : plan) {
+		write.by_id[p.id] = &p;
+		if (p.trimmed)
+			++res.trimmed;
+	}
+	obs_scene_enum_items(scene, write_layout_item, &write);
+	obs_scene_release(scene);
+	res.ok = true;
+	res.written = write.written;
+	res.locked = write.locked;
+	return res;
+}
 
 } // namespace
 
@@ -62,6 +222,9 @@ VerticalSceneList::VerticalSceneList(OwnedCanvas &canvas, QWidget *parent) : QWi
 	m_import_btn = new QPushButton(tr("Import scenes from canvas..."), this);
 	layout->addWidget(m_import_btn);
 
+	m_create_btn = new QPushButton(tr("Create vertical from main scene..."), this);
+	layout->addWidget(m_create_btn);
+
 	m_status = new QLabel(this);
 	m_status->setWordWrap(true);
 	layout->addWidget(m_status);
@@ -71,6 +234,7 @@ VerticalSceneList::VerticalSceneList(OwnedCanvas &canvas, QWidget *parent) : QWi
 	connect(m_remove_btn, &QPushButton::clicked, this, &VerticalSceneList::on_remove);
 	connect(m_active_btn, &QPushButton::clicked, this, &VerticalSceneList::on_set_active);
 	connect(m_import_btn, &QPushButton::clicked, this, &VerticalSceneList::on_import);
+	connect(m_create_btn, &QPushButton::clicked, this, &VerticalSceneList::on_create_from_main);
 	connect(m_list, &QListWidget::currentRowChanged, this, &VerticalSceneList::update_buttons);
 	connect(m_list, &QListWidget::itemDoubleClicked, this, [this] { on_set_active(); });
 
@@ -223,6 +387,7 @@ void VerticalSceneList::update_buttons()
 	const bool has_sel = !selected_scene().isEmpty();
 	m_add_btn->setEnabled(canvas_ok);
 	m_import_btn->setEnabled(canvas_ok);
+	m_create_btn->setEnabled(canvas_ok);
 	m_rename_btn->setEnabled(canvas_ok && has_sel);
 	m_remove_btn->setEnabled(canvas_ok && has_sel);
 	m_active_btn->setEnabled(canvas_ok && has_sel);
@@ -456,6 +621,98 @@ void VerticalSceneList::on_import()
 	QString status = tr("Imported %n scene(s).", nullptr, imported);
 	if (!problems.isEmpty())
 		status += QStringLiteral(" ") + problems.join(QStringLiteral(" "));
+	set_status(status);
+}
+
+void VerticalSceneList::on_create_from_main()
+{
+	if (m_shutdown.load())
+		return;
+
+	const std::string main_uuid = main_canvas_uuid();
+	const std::vector<std::string> mains = main_canvas_scene_names(main_uuid);
+	if (main_uuid.empty() || mains.empty()) {
+		set_status(tr("The main canvas has no scenes to copy."));
+		return;
+	}
+
+	/* The dialog runs an event loop: no libobs reference is held while it is open, only names. */
+	QDialog dialog(this);
+	dialog.setWindowTitle(tr("Create vertical from main scene"));
+	auto *form = new QFormLayout(&dialog);
+	auto *scene_box = new QComboBox(&dialog);
+	for (const std::string &n : mains)
+		scene_box->addItem(QString::fromStdString(n));
+	auto *layout_box = new QComboBox(&dialog);
+	layout_box->addItem(tr("Fit"), static_cast<int>(item_actions::SceneLayout::Fit));
+	layout_box->addItem(tr("Fill"), static_cast<int>(item_actions::SceneLayout::Fill));
+	layout_box->addItem(tr("Crop"), static_cast<int>(item_actions::SceneLayout::Crop));
+	layout_box->setCurrentIndex(0); // Fit
+	form->addRow(tr("Main scene:"), scene_box);
+	form->addRow(tr("Layout:"), layout_box);
+	auto *hint = new QLabel(tr("Sources are shared with the main scene. Fit shows the whole picture, Fill covers the "
+				   "canvas, Crop also trims the overflow from the source."),
+				&dialog);
+	hint->setWordWrap(true);
+	form->addRow(hint);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+	buttons->button(QDialogButtonBox::Ok)->setText(tr("Create"));
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	form->addRow(buttons);
+
+	if (dialog.exec() != QDialog::Accepted || m_shutdown.load())
+		return;
+	const std::string main_scene = scene_box->currentText().toStdString();
+	const auto mode = static_cast<item_actions::SceneLayout>(layout_box->currentData().toInt());
+	if (main_scene.empty())
+		return;
+
+	obs_canvas_t *canvas = m_canvas.get_ref();
+	if (!canvas) {
+		refresh();
+		return;
+	}
+	ImportSelection sel;
+	sel.canvas_uuid = main_uuid;
+	sel.scene_name = main_scene;
+	sel.allow_main_source = true;
+	sel.target_name = item_actions::unique_name("V " + main_scene,
+						    [&](const std::string &n) { return canvas_has_name(canvas, n); });
+	obs_canvas_release(canvas); // import_scene takes its own references
+
+	const ImportOutcome r = import_scene(m_canvas, sel);
+	QString status;
+	if (!r.ok || r.source_changed) {
+		/* Nothing is laid out. A copy that exists stays as imported (the owned canvas only). */
+		const QString msg = !r.ok ? QString::fromStdString(r.message)
+					  : tr("The scene list of the main canvas changed during the import; the copy was not "
+					       "laid out.");
+		obs_log(LOG_WARNING, "create-from-main: \"%s\": %s", main_scene.c_str(), msg.toUtf8().constData());
+		status = tr("\"%1\": %2").arg(QString::fromStdString(main_scene), msg);
+	} else {
+		LayoutResult laid;
+		if (obs_canvas_t *dst = m_canvas.get_ref()) {
+			laid = lay_out_new_scene(dst, r.final_name, mode);
+			obs_canvas_release(dst);
+		}
+		if (laid.ok) {
+			obs_log(LOG_INFO, "create-from-main: \"%s\" -> \"%s\": %zu item(s) laid out, %zu locked, %zu trimmed",
+				main_scene.c_str(), r.final_name.c_str(), laid.written, laid.locked, laid.trimmed);
+			status = tr("Created \"%1\".").arg(QString::fromStdString(r.final_name));
+			if (laid.locked > 0)
+				status += QStringLiteral(" ") + tr("%n locked item(s) were left as copied.", nullptr,
+								   static_cast<int>(laid.locked));
+		} else {
+			obs_log(LOG_WARNING, "create-from-main: \"%s\" was imported but could not be laid out",
+				r.final_name.c_str());
+			status = tr("Created \"%1\" but could not lay it out.").arg(QString::fromStdString(r.final_name));
+		}
+	}
+
+	refresh();
+	if (r.ok)
+		request_autosave("create vertical from main");
 	set_status(status);
 }
 

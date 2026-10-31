@@ -23,6 +23,10 @@ class OwnedCanvas;
 struct ImportSelection {
 	std::string canvas_uuid;
 	std::string scene_name;
+	/** Name wanted for the copy; empty = the source scene name. Taken names get " (2)", " (3)" ... either way. */
+	std::string target_name;
+	/** Explicit opt-in to read a scene of the MAIN canvas (create-from-main). The import only reads the source canvas. */
+	bool allow_main_source = false;
 };
 
 /** Result of importing one scene. */
