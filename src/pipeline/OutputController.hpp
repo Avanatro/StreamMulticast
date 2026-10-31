@@ -241,7 +241,7 @@ public:
 	 * Video bitrate (kbps) this output is currently asked to encode at: the yielded value while yield-first
 	 * is active and the output is Live, else the configured video_bitrate_kbps. Lock-free (std::atomic), so
 	 * HealthSampler and other threads may call it without any lock order. It can lag a state change by one
-	 * driver tick (500 ms): the Live -> Reconnecting edge is only seen by the next sample.
+	 * driver tick (500 ms): any Live -> non-Live edge is only seen by the next sample.
 	 */
 	int effective_video_kbps() const;
 
@@ -371,7 +371,7 @@ private:
 	void reset_yield_locked();
 	void do_create_output();
 
-	Endpoint            m_endpoint;
+	const Endpoint      m_endpoint;
 	EncoderFactory      m_factory;
 	ControllerReaper   &m_reaper;
 

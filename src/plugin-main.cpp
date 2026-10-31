@@ -490,7 +490,7 @@ bool obs_module_load()
 	g_yield_driver = std::make_unique<smulti::BitrateYieldDriver>(*g_registry);
 	g_yield_driver->start();
 
-	/* 5.Register frontend event handler (for linked-to-main-stream behaviour) */
+	/* 5. Register frontend event handler (for linked-to-main-stream behaviour) */
 	// AVANATRO-VERIFY: obs_frontend_add_event_callback signature — verify it exists in
 	// obs-frontend-api.h for OBS 30+ (it does in OBS 30.x, but confirm 31.x didn't rename it).
 	obs_frontend_add_event_callback(on_frontend_event, nullptr);

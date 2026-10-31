@@ -69,14 +69,6 @@ bool x264_registered()
 		       EncoderFactory::encoder_type_id(EncoderBackend::X264)) != 0;
 }
 
-/** A congestion input for the yield policy: 0..1, NaN reads as 0. */
-float clamp_unit(float v)
-{
-	if (v != v)
-		return 0.0f;
-	return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
-}
-
 bool is_hard_fail_code(int code)
 {
 	return code == OBS_OUTPUT_INVALID_STREAM || code == OBS_OUTPUT_BAD_PATH ||
@@ -248,10 +240,10 @@ void OutputController::apply_congestion_sample(float main_congestion, int64_t no
 		if ((obs_encoder_get_caps(m_video_enc) & OBS_ENCODER_CAP_DYN_BITRATE) == 0)
 			return;
 
-		/* Both inputs must be 0..1; libobs clamps its own value, the main one is clamped here. A NaN counts as 0. */
-		const float own = clamp_unit(obs_output_get_congestion(m_output));
+		/* libobs already returns congestion in 0..1; bitrate_yield::on_sample reads a NaN as 0. */
+		const float own = obs_output_get_congestion(m_output);
 		const int before = m_yield.current_kbps;
-		const int next = bitrate_yield::on_sample(m_yield, configured, clamp_unit(main_congestion), own, now_ms);
+		const int next = bitrate_yield::on_sample(m_yield, configured, main_congestion, own, now_ms);
 		if (next <= 0) {
 			/* Unusable configured value: nothing to apply. */
 			m_effective_kbps.store(0);

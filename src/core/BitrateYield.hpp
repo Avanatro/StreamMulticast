@@ -54,7 +54,7 @@ void reset(State &s, int configured);
  * kStepDownIntervalMs, never below floor_kbps(). Once congestion stays below kClearBelow for
  * kRecoverAfterMs, raises by configured/10 every kStepUpIntervalMs up to configured.
  * Returns the bitrate to use now (s.current_kbps), or 0 when `configured` is unusable (<= 0): callers
- * must then leave the encoder alone. Idempotent: call it every tick and compare the result with the
+ * must then leave the encoder alone. Safe to call every tick: compare the result with the
  * previous s.current_kbps to detect a change.
  */
 int on_sample(State &s, int configured, float main_congestion, float own_congestion, int64_t now_ms);
