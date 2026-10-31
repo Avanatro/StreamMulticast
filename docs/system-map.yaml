@@ -962,7 +962,7 @@ nodes:
         behavior: "HealthSnapshot.target_bitrate (the Health tab 'target' column and AlertMonitor's target_kbps) is the current EFFECTIVE target: the video part comes from OutputController::sample() (SampleData.video_target_kbps, output-lifecycle.sample-target) plus the configured audio_bitrate_kbps; an endpoint that is not streaming shows the configured video + audio. No new lock: the sampler thread already takes the controller mutex inside sample()."
         verification:
           - kind: manual
-            reference: "HG-3 OBS runtime check: an endpoint with Dynamic bitrate on and NVENC (or Yield first on) is live; throttle its uplink: the Health 'target' column follows the lowered bitrate and no low_bitrate alert appears while the measured rate follows it; a real stall far below the lowered target still raises low_bitrate after 15 s (not run in this session)"
+            reference: "HG-3 OBS runtime check: an endpoint with Dynamic bitrate on and NVENC (or Yield first on) is live; throttle its uplink: the Health 'target' column follows the lowered bitrate and no low_bitrate alert appears while the measured rate follows it; a real stall far below the lowered target still raises low_bitrate after 15 s. Known by design: once the dynamic-bitrate target has fallen to its floor (about 50 kbps plus audio), delivery just under the configured target no longer raises low_bitrate (dropped-frame and congestion alerts cover it); if the sampler sees sample.active false for one tick while Live, the snapshot briefly shows the configured target (harmless). Honest note: alert_policy_lowered_target_does_not_alert_at_lowered_rate and alert_policy_shortfall_against_lowered_target_still_alerts pin behaviour the policy already had; the real data-flow fix is in OutputController::sample()/HealthSampler and is not unit-testable (not run in this session)"
             result: pending
     status: building
   - id: main-stream-linking
@@ -1332,7 +1332,7 @@ nodes:
       - tests/test_alert_policy.cpp
     works_when:
       - id: alert-policy.decide
-        behavior: "AlertPolicy::update takes one AlertInput per endpoint per 500 ms tick (state, target and actual kbps, cumulative dropped and total frames, explicit now_ms). Reconnecting raises a warning 'reconnecting', FailedHard a critical 'failed' (it replaces a raised 'reconnecting'), both at once. While Live and 10 s after Live began (startup grace, restarted by every reconnect): 'dropped_frames' (warning) when the last 10 s hold dropped_delta/frames_delta >= 2 % and dropped_delta >= 10, 'low_bitrate' (warning) when actual < 50 % of the CURRENT target (the effective target, which follows dynamic bitrate and yield-first reductions) continuously for 15 s; when the target rises from one tick to the next the 15 s hold restarts (the measured rate lags a step up), a falling target restarts nothing. A raised alert clears after its condition was false for 10 s in a row (state alerts: after 10 s of Live; Idle clears everything at once) and may re-raise at once. A counter that goes backwards (new session) or frames_total 0 restarts the window, never a negative delta. Raise and clear are edges: a standing condition yields one transition. Thresholds are the AlertThresholds defaults."
+        behavior: "AlertPolicy::update takes one AlertInput per endpoint per 500 ms tick (state, target and actual kbps, cumulative dropped and total frames, explicit now_ms). Reconnecting raises a warning 'reconnecting', FailedHard a critical 'failed' (it replaces a raised 'reconnecting'), both at once. While Live and 10 s after Live began (startup grace, restarted by every reconnect): 'dropped_frames' (warning) when the last 10 s hold dropped_delta/frames_delta >= 2 % and dropped_delta >= 10, 'low_bitrate' (warning) when actual < 50 % of the CURRENT target (the effective target, which follows dynamic bitrate and yield-first reductions) continuously for 15 s; a changing target (rise or fall) never restarts the hold. A raised alert clears after its condition was false for 10 s in a row (state alerts: after 10 s of Live; Idle clears everything at once) and may re-raise at once. A counter that goes backwards (new session) or frames_total 0 restarts the window, never a negative delta. Raise and clear are edges: a standing condition yields one transition. Thresholds are the AlertThresholds defaults."
         verification:
           - kind: automated
             reference: tests/test_alert_policy.cpp
@@ -1408,13 +1408,19 @@ nodes:
             checked_at: 2026-10-31
           - kind: automated
             reference: tests/test_alert_policy.cpp
-            check: alert_policy_target_rise_restarts_low_timer
+            check: alert_policy_target_fall_does_not_restart_low_timer
             result: passed
             run: "ctest -C Release -R alert_policy on the BUILD_TESTING=ON Release tests build"
             checked_at: 2026-10-31
           - kind: automated
             reference: tests/test_alert_policy.cpp
-            check: alert_policy_target_fall_does_not_restart_low_timer
+            check: alert_policy_ramping_target_does_not_delay_a_real_stall_alert
+            result: passed
+            run: "ctest -C Release -R alert_policy on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_alert_policy.cpp
+            check: alert_policy_rise_then_fall_keeps_hold_running
             result: passed
             run: "ctest -C Release -R alert_policy on the BUILD_TESTING=ON Release tests build"
             checked_at: 2026-10-31

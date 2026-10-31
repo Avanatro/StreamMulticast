@@ -144,7 +144,7 @@ The **Record** tab of the vertical dock has a **Vertical replay buffer** group. 
 
 ### Live health alerts
 
-When an endpoint goes **Reconnecting** or fails (**Error**), or while it is live and drops at least 2 % of its frames over the last 10 seconds (and at least 10 frames), or its bitrate stays below half of its current target for 15 seconds (the target follows dynamic bitrate and yield-first reductions, and a rising target restarts that timer), the **Health** tab shows it at once: the endpoint row turns red (the tooltip names the reason) and the tab title reads **Health (!)** for a warning or **Health (!!)** for a failed output. Drop and bitrate checks start 10 seconds after an endpoint went live. An alert goes away after the problem has been gone for 10 seconds, or immediately when you stop the endpoint.
+When an endpoint goes **Reconnecting** or fails (**Error**), or while it is live and drops at least 2 % of its frames over the last 10 seconds (and at least 10 frames), or its bitrate stays below half of its current target for 15 seconds (the target follows dynamic bitrate and yield-first reductions), the **Health** tab shows it at once: the endpoint row turns red (the tooltip names the reason) and the tab title reads **Health (!)** for a warning or **Health (!!)** for a failed output. Drop and bitrate checks start 10 seconds after an endpoint went live. An alert goes away after the problem has been gone for 10 seconds, or immediately when you stop the endpoint.
 
 Two options sit below the grid and are saved in `plugin_config/streammulticast/alerts.json`:
 

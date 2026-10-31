@@ -213,18 +213,36 @@ SMULTI_TEST(alert_policy_shortfall_against_lowered_target_still_alerts)
 	EXPECT_EQ(count_raised(out, "low_bitrate"), 1);
 }
 
-SMULTI_TEST(alert_policy_target_rise_restarts_low_timer)
+SMULTI_TEST(alert_policy_ramping_target_does_not_delay_a_real_stall_alert)
+{
+	/* A stall (actual 0) while dynamic bitrate / yield ramp the target up 10 % every 4 s: the alert is due
+	 * 15 s after the first checked tick (10500), i.e. at 25500, no matter how often the target rises. */
+	Sim s;
+	s.target = 1500;
+	s.actual = 0.0;
+	int64_t raised_at = -1;
+	for (int64_t next_step = 4000; s.t < 60000 && raised_at < 0;) {
+		if (s.t >= next_step) {
+			s.target = s.target * 11 / 10 > 3000 ? 3000 : s.target * 11 / 10;
+			next_step += 4000;
+		}
+		if (count_raised(s.tick(), "low_bitrate") == 1)
+			raised_at = s.t;
+	}
+	EXPECT_EQ(raised_at, static_cast<int64_t>(25500));
+}
+
+SMULTI_TEST(alert_policy_rise_then_fall_keeps_hold_running)
 {
 	Sim s;
 	s.target = 1500;
-	s.actual = 1400.0;
-	s.run_until(20000);
-	s.actual = 500.0; // below 50 % of 1500, low since 20500
-	EXPECT_EQ(s.run_until(30000).size(), static_cast<size_t>(0));
-	s.target = 3000; // step up: the measured rate lags, the timer restarts at 30500
-	/* Without the grace the alert would fire at 35500, 5 s after the rise. */
-	EXPECT_EQ(s.run_until(45000).size(), static_cast<size_t>(0));
-	auto out = s.tick(); // t = 45500, 15 s after the rise
+	s.actual = 500.0; // below 750 and below 1500 throughout; first checked tick 10500
+	EXPECT_EQ(s.run_until(14000).size(), static_cast<size_t>(0));
+	s.target = 3000;
+	EXPECT_EQ(s.run_until(18000).size(), static_cast<size_t>(0));
+	s.target = 1500;
+	EXPECT_EQ(s.run_until(25000).size(), static_cast<size_t>(0));
+	auto out = s.tick(); // t = 25500, 15 s after the first low tick
 	EXPECT_EQ(count_raised(out, "low_bitrate"), 1);
 }
 

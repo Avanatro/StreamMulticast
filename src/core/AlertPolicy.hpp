@@ -105,7 +105,6 @@ private:
 		OutputState state       = OutputState::Idle;
 		int64_t     live_since  = -1;
 		int64_t     low_since   = -1;
-		int         prev_target = 0;   ///< target_kbps of the previous tick; a rise restarts low_since
 		std::vector<Sample> window;
 		Reason      reasons[4];  ///< reconnecting, failed, dropped, low bitrate
 	};
