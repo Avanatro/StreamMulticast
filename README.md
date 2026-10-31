@@ -218,7 +218,7 @@ A separate secret-scan job (gitleaks) runs alongside the build, and the release 
 
 ### Code signing
 
-The Windows DLL is **not code-signed today**: no signing is configured in CI. Signing through the [SignPath Foundation](https://signpath.org/) (free for open-source projects) is a planned step, not a finished one. Until then, verify downloads against the [Releases page](https://github.com/avanatro/StreamMulticast/releases) and expect Windows SmartScreen to warn about an unknown publisher.
+The Windows DLL is **not code-signed today**: no signing is configured in CI. Signing through the [SignPath Foundation](https://signpath.org/) (free for open-source projects) is a planned step, not a finished one. Until then, download only from the [Releases page](https://github.com/avanatro/StreamMulticast/releases) of this repository (releases do not currently publish checksums, so there is nothing further to compare) and expect Windows SmartScreen to warn about an unknown publisher.
 
 </details>
 
@@ -226,7 +226,7 @@ The Windows DLL is **not code-signed today**: no signing is configured in CI. Si
 
 ## Architecture
 
-Native C++17 plugin against `libobs`, Qt 6 for the dock. Single-source / multi-encoder design: the OBS main video mix is tapped once, then N parallel `obs_encoder_t` instances feed N parallel `obs_output_t` RTMP outputs. Per-endpoint bitrate, audio bitrate, encoder backend and orientation are independent.
+Native C++17 plugin against `libobs`, Qt 6 for the dock. Single-source / multi-encoder design: the OBS main video mix is tapped once, then N parallel `obs_encoder_t` instances feed N parallel `obs_output_t` RTMP outputs. Per-endpoint bitrate, audio bitrate, encoder backend and video canvas are independent.
 
 Each endpoint is bound to a video canvas. At start the plugin resolves the chosen canvas, takes its video, and attaches the endpoint's encoder to it; it does not rescale the frame. An endpoint on the main canvas streams the main canvas at its native resolution. An endpoint on the plugin-owned `StreamMulticast Vertical` canvas (9:16) streams that canvas, which you lay out yourself in its dock. If the chosen canvas no longer exists, the endpoint refuses to start and the Health tab shows the reason; if the canvas is removed while live, the endpoint stops without reconnecting.
 
@@ -249,7 +249,7 @@ src/
     ├── MultistreamDock    Qt dock with two tabs
     ├── HealthTab          Live grid (QTableView)
     ├── ConfigTab          Endpoint cards
-    └── EndpointDialog     Modal settings (incl. Import from OBS + Output Orientation)
+    └── EndpointDialog     Modal settings (incl. Import from OBS + Video canvas)
 ```
 
 ---
