@@ -201,6 +201,10 @@ public:
 		uint64_t total_bytes    {0};
 		int      frames_dropped {0};
 		int      total_frames   {0};  ///< obs_output_get_total_frames: frames handed to the output this session
+		/** Video bitrate (kbps) the output is currently asked to encode at: the yielded value (yield-first) or
+		 *  the libobs dynamic-bitrate value while Live, else the configured one. Always > 0 unless the
+		 *  configured value itself is. */
+		int      video_target_kbps {0};
 	};
 
 	/**

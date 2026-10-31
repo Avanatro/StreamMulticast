@@ -926,6 +926,9 @@ nodes:
           - kind: manual
             reference: "HG-3 OBS runtime check: an endpoint with Yield first on and NVENC, main stream and endpoint live; throttle the endpoint's upload (or the main one) until congestion appears: the log shows 'yield <name>: <kbps>' steps down by configured/5 at most every 2 s, never below the floor, and steps up by configured/10 about every 4 s after 10 s without congestion; the encoder's real bitrate follows (Health tab); after a reconnect the endpoint starts at the configured bitrate again (not run in this session)"
             result: pending
+      - id: output-lifecycle.sample-target
+        behavior: "OutputController::sample() (HealthSampler thread, under the existing m_mutex; no new lock or lock order) also returns SampleData.video_target_kbps: while Live and bitrate_yield::active(endpoint) it is effective_video_kbps() (lock-free atomic); while Live, Endpoint.dynamic_bitrate is on and the video encoder has OBS_ENCODER_CAP_DYN_BITRATE it is the 'bitrate' of obs_encoder_get_settings(m_video_enc) (libobs dbr_set_bitrate writes the new value there; the addref'd obs_data_t is released at once; m_video_enc cannot be released while m_mutex is held); otherwise, and for a value <= 0, the configured video_bitrate_kbps. Only compiled, the libobs read is not unit-tested (see health-sampling.effective-target for the OBS runtime check)."
+        verification: []
     status: building
   - id: endpoint-registry
     lane: core
@@ -955,6 +958,12 @@ nodes:
       - id: health-sampling.total-frames
         behavior: "HealthSnapshot.total_frames is obs_output_get_total_frames of the running output (read with the other sample fields under OutputController's lock in OutputController::sample(), SampleData.total_frames) and 0 for an endpoint that is not streaming; AlertMonitor needs it for the dropped-frame ratio. Only compiled locally, not run in OBS."
         verification: []
+      - id: health-sampling.effective-target
+        behavior: "HealthSnapshot.target_bitrate (the Health tab 'target' column and AlertMonitor's target_kbps) is the current EFFECTIVE target: the video part comes from OutputController::sample() (SampleData.video_target_kbps, output-lifecycle.sample-target) plus the configured audio_bitrate_kbps; an endpoint that is not streaming shows the configured video + audio. No new lock: the sampler thread already takes the controller mutex inside sample()."
+        verification:
+          - kind: manual
+            reference: "HG-3 OBS runtime check: an endpoint with Dynamic bitrate on and NVENC (or Yield first on) is live; throttle its uplink: the Health 'target' column follows the lowered bitrate and no low_bitrate alert appears while the measured rate follows it; a real stall far below the lowered target still raises low_bitrate after 15 s (not run in this session)"
+            result: pending
     status: building
   - id: main-stream-linking
     lane: entry
@@ -1323,7 +1332,7 @@ nodes:
       - tests/test_alert_policy.cpp
     works_when:
       - id: alert-policy.decide
-        behavior: "AlertPolicy::update takes one AlertInput per endpoint per 500 ms tick (state, target and actual kbps, cumulative dropped and total frames, explicit now_ms). Reconnecting raises a warning 'reconnecting', FailedHard a critical 'failed' (it replaces a raised 'reconnecting'), both at once. While Live and 10 s after Live began (startup grace, restarted by every reconnect): 'dropped_frames' (warning) when the last 10 s hold dropped_delta/frames_delta >= 2 % and dropped_delta >= 10, 'low_bitrate' (warning) when actual < 50 % of target continuously for 15 s. A raised alert clears after its condition was false for 10 s in a row (state alerts: after 10 s of Live; Idle clears everything at once) and may re-raise at once. A counter that goes backwards (new session) or frames_total 0 restarts the window, never a negative delta. Raise and clear are edges: a standing condition yields one transition. Thresholds are the AlertThresholds defaults."
+        behavior: "AlertPolicy::update takes one AlertInput per endpoint per 500 ms tick (state, target and actual kbps, cumulative dropped and total frames, explicit now_ms). Reconnecting raises a warning 'reconnecting', FailedHard a critical 'failed' (it replaces a raised 'reconnecting'), both at once. While Live and 10 s after Live began (startup grace, restarted by every reconnect): 'dropped_frames' (warning) when the last 10 s hold dropped_delta/frames_delta >= 2 % and dropped_delta >= 10, 'low_bitrate' (warning) when actual < 50 % of the CURRENT target (the effective target, which follows dynamic bitrate and yield-first reductions) continuously for 15 s; when the target rises from one tick to the next the 15 s hold restarts (the measured rate lags a step up), a falling target restarts nothing. A raised alert clears after its condition was false for 10 s in a row (state alerts: after 10 s of Live; Idle clears everything at once) and may re-raise at once. A counter that goes backwards (new session) or frames_total 0 restarts the window, never a negative delta. Raise and clear are edges: a standing condition yields one transition. Thresholds are the AlertThresholds defaults."
         verification:
           - kind: automated
             reference: tests/test_alert_policy.cpp
@@ -1385,6 +1394,30 @@ nodes:
             result: passed
             run: "ctest --test-dir build_tests -C Release -R alert_, local run 2026-10-20; stub AlertPolicy: 11 of 13 new tests failed (the two silent-case tests pass vacuously on a stub), 13/13 passed after implementation; full ctest 174/174 (TASK-34)"
             checked_at: 2026-10-20
+          - kind: automated
+            reference: tests/test_alert_policy.cpp
+            check: alert_policy_lowered_target_does_not_alert_at_lowered_rate
+            result: passed
+            run: "ctest -C Release -R alert_policy on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_alert_policy.cpp
+            check: alert_policy_shortfall_against_lowered_target_still_alerts
+            result: passed
+            run: "ctest -C Release -R alert_policy on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_alert_policy.cpp
+            check: alert_policy_target_rise_restarts_low_timer
+            result: passed
+            run: "ctest -C Release -R alert_policy on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_alert_policy.cpp
+            check: alert_policy_target_fall_does_not_restart_low_timer
+            result: passed
+            run: "ctest -C Release -R alert_policy on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
       - id: alert-policy.payload
         behavior: "alert_event_payload(transition) has exactly the fields endpoint_id, endpoint_name, level ('warning'|'critical'), reason, active (bool) and state; it takes no server URL, key, token or last_error, so none can appear."
         verification:
@@ -1412,7 +1445,7 @@ nodes:
     status: building
   - id: alert-monitor
     lane: pipeline
-    goal: "A live health problem reaches the streamer within a second: a badge in the dock, an optional local sound and an obs-websocket vendor event."
+    goal: "A live health problem reaches the streamer within a second: a badge in the dock, an optional local sound and an obs-websocket vendor event. The bitrate check uses the Health snapshot's current effective target (health-sampling.effective-target), not the configured one."
     owns: [alert.monitor, alert.websocket-vendor]
     needs: [alert-policy, health-sampling, endpoint-registry]
     code:

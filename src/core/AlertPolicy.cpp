@@ -104,8 +104,9 @@ std::vector<AlertTransition> AlertPolicy::update(const AlertInput &in)
 	if (in.state == OutputState::Idle) {
 		for (int i = 0; i < kReasonCount; ++i)
 			clear(ep, in.endpoint_id, i, out);
-		ep.live_since = -1;
-		ep.low_since  = -1;
+		ep.live_since  = -1;
+		ep.low_since   = -1;
+		ep.prev_target = 0;
 		ep.window.clear();
 		return out;
 	}
@@ -162,7 +163,13 @@ std::vector<AlertTransition> AlertPolicy::update(const AlertInput &in)
 		hold_clear(ep, in.endpoint_id, kDropped, dropped_cond, now, out);
 	}
 
-	/* Low bitrate: actual below a fraction of the target, continuously for low_bitrate_hold_ms. */
+	/* Low bitrate: actual below a fraction of the CURRENT target (dynamic bitrate / yield-first lower it on
+	 * purpose), continuously for low_bitrate_hold_ms. When the target RISES the measured rate lags a few
+	 * seconds behind the step, so the hold restarts; a falling target restarts nothing. */
+	const bool target_rose = in.target_kbps > ep.prev_target && ep.prev_target > 0;
+	ep.prev_target         = in.target_kbps;
+	if (target_rose)
+		ep.low_since = -1;
 	const bool low = checked && in.target_kbps > 0 &&
 			 in.actual_kbps < m_t.low_bitrate_fraction * static_cast<double>(in.target_kbps);
 	if (low) {

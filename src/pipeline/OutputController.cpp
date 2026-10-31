@@ -175,6 +175,7 @@ OutputController::SampleData OutputController::sample() const
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
 	SampleData data;
+	data.video_target_kbps = m_endpoint.video_bitrate_kbps;
 	if (!m_output)
 		return data; // active=false, zeroed — output already released or never created
 
@@ -183,6 +184,26 @@ OutputController::SampleData OutputController::sample() const
 		data.total_bytes    = obs_output_get_total_bytes(m_output);
 		data.frames_dropped = obs_output_get_frames_dropped(m_output);
 		data.total_frames   = obs_output_get_total_frames(m_output);
+
+		if (m_state == OutputState::Live) {
+			if (bitrate_yield::active(m_endpoint)) {
+				/* Yield-first lowers the bitrate on purpose (TASK-18); lock-free atomic. */
+				data.video_target_kbps = effective_video_kbps();
+			} else if (m_endpoint.dynamic_bitrate && m_video_enc &&
+				   (obs_encoder_get_caps(m_video_enc) & OBS_ENCODER_CAP_DYN_BITRATE) != 0) {
+				/* libobs dynamic bitrate writes its current value into the encoder settings
+				 * (dbr_set_bitrate). m_video_enc cannot be released while m_mutex is held (every
+				 * release takes it out of the field under this mutex first); the settings ref is
+				 * ours and is released right here. */
+				obs_data_t *settings = obs_encoder_get_settings(m_video_enc);
+				if (settings) {
+					const int live = static_cast<int>(obs_data_get_int(settings, "bitrate"));
+					obs_data_release(settings);
+					if (live > 0)
+						data.video_target_kbps = live;
+				}
+			}
+		}
 	}
 	return data;
 }

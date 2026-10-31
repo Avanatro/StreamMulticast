@@ -191,6 +191,55 @@ SMULTI_TEST(alert_policy_short_bitrate_dip_silent)
 	EXPECT_EQ(e.all.size(), static_cast<size_t>(0));
 }
 
+SMULTI_TEST(alert_policy_lowered_target_does_not_alert_at_lowered_rate)
+{
+	/* Dynamic bitrate / yield lowered the effective target 3000 -> 1500; the measured rate follows it. */
+	Sim s;
+	s.run_until(20000);
+	s.target = 1500;
+	s.actual = 1400.0; // far above 50 % of 1500 (750), far below 50 % of the old 3000
+	s.run_until(s.t + 20000);
+	EXPECT_EQ(s.all.size(), static_cast<size_t>(0));
+}
+
+SMULTI_TEST(alert_policy_shortfall_against_lowered_target_still_alerts)
+{
+	Sim s;
+	s.target = 1500;
+	s.actual = 500.0; // < 750
+	/* First checked tick is 10500; the 15 s hold ends at 25500. */
+	EXPECT_EQ(s.run_until(25000).size(), static_cast<size_t>(0));
+	auto out = s.tick();
+	EXPECT_EQ(count_raised(out, "low_bitrate"), 1);
+}
+
+SMULTI_TEST(alert_policy_target_rise_restarts_low_timer)
+{
+	Sim s;
+	s.target = 1500;
+	s.actual = 1400.0;
+	s.run_until(20000);
+	s.actual = 500.0; // below 50 % of 1500, low since 20500
+	EXPECT_EQ(s.run_until(30000).size(), static_cast<size_t>(0));
+	s.target = 3000; // step up: the measured rate lags, the timer restarts at 30500
+	/* Without the grace the alert would fire at 35500, 5 s after the rise. */
+	EXPECT_EQ(s.run_until(45000).size(), static_cast<size_t>(0));
+	auto out = s.tick(); // t = 45500, 15 s after the rise
+	EXPECT_EQ(count_raised(out, "low_bitrate"), 1);
+}
+
+SMULTI_TEST(alert_policy_target_fall_does_not_restart_low_timer)
+{
+	Sim s;
+	s.run_until(20000);
+	s.actual = 500.0; // low since 20500 (target 3000)
+	EXPECT_EQ(s.run_until(30000).size(), static_cast<size_t>(0));
+	s.target = 2000; // falls, still low (500 < 1000): nothing restarts
+	EXPECT_EQ(s.run_until(35000).size(), static_cast<size_t>(0));
+	auto out = s.tick(); // t = 35500, 15 s after the first low tick
+	EXPECT_EQ(count_raised(out, "low_bitrate"), 1);
+}
+
 SMULTI_TEST(alert_policy_startup_grace)
 {
 	/* Heavy drops during the first 10 s of Live, clean afterwards: never raised. */

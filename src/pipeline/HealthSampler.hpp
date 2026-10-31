@@ -31,7 +31,7 @@ class EndpointRegistry;
 struct HealthSnapshot {
 	std::string    endpoint_id;
 	OutputState    state          = OutputState::Idle;
-	int            target_bitrate = 0;      ///< kbps from Endpoint config
+	int            target_bitrate = 0;      ///< kbps: effective video target (dynamic bitrate / yield-first) + configured audio
 	double         actual_bitrate = 0.0;    ///< kbps, rolling 5s avg
 	uint64_t       dropped_frames = 0;      ///< cumulative total
 	uint64_t       total_frames   = 0;      ///< frames handed to the output this session (0 when not streaming)

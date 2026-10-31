@@ -142,7 +142,10 @@ void HealthSampler::sample_output(const Endpoint &ep, const std::shared_ptr<Outp
 
 	HealthSnapshot snap;
 	snap.endpoint_id    = ep.id;
-	snap.target_bitrate = ep.video_bitrate_kbps + ep.audio_bitrate_kbps;
+	/* Effective target: what the output is asked to encode right now (dynamic bitrate / yield-first
+	 * lower it on purpose), plus the configured audio bitrate. Falls back to the configured video one. */
+	const int video_kbps = sample.video_target_kbps > 0 ? sample.video_target_kbps : ep.video_bitrate_kbps;
+	snap.target_bitrate = video_kbps + ep.audio_bitrate_kbps;
 	snap.last_error     = last_error;
 	snap.state          = state;
 
