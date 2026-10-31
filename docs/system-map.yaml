@@ -2260,3 +2260,113 @@ nodes:
             run: "ctest -C Release -R undo_stack on the BUILD_TESTING=ON Release tests build"
             checked_at: 2026-10-31
     status: building
+  - id: multi-select
+    lane: core
+    goal: "Pure multi-select rules of the vertical preview: Ctrl+click toggle, rubber-band selection, group move planned over the editable members and the single undo step for it. The selection ids live in the dock's VerticalSelection and the transforms in libobs; nothing is stored here."
+    owns: [selection.multi-select-rules]
+    needs: [preview-edit, lock-policy, undo-stack]
+    code:
+      - src/core/MultiSelect.hpp
+      - src/core/MultiSelect.cpp
+      - tests/test_multi_select.cpp
+    works_when:
+      - id: multi-select.toggle
+        behavior: "OBS-free and Qt-free, stateless. toggle(selection, id) appends an absent id at the end, removes a present one and keeps the order of the rest; id 0 is ignored (ctrl+click rule)."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_toggle_adds_and_removes
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.toggle-ignores-zero
+        behavior: "OBS-free and Qt-free. toggle with id 0 returns the selection unchanged."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_toggle_ignores_id_zero
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.rubber-band
+        behavior: "OBS-free and Qt-free. in_rect returns the visible items whose axis-aligned corner extent (preview_edit::corners) intersects the rectangle, locked ones included (selectable), hidden ones excluded, in bottom-to-top order."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_rubber_band_hits_intersecting_visible
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.rubber-band-corner-order
+        behavior: "OBS-free and Qt-free. in_rect gives the same result for the rectangle corners a and b in any order."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_rubber_band_any_corner_order
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.rubber-band-empty
+        behavior: "OBS-free and Qt-free. in_rect returns nothing when no item intersects the rectangle or the item list is empty."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_rubber_band_empty_when_nothing_hit
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.group-move-offsets
+        behavior: "OBS-free and Qt-free. plan_group_move moves every selected item by the same delta, so relative offsets stay unchanged."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_group_move_keeps_relative_offsets
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.group-move-same-delta
+        behavior: "OBS-free and Qt-free. plan_group_move applies the identical delta to every moved member and keeps the selection order."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_group_move_delta_applies_to_every_member
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.group-move-skips-locked
+        behavior: "OBS-free and Qt-free. plan_group_move moves only lock_policy::editable_ids members; locked items stay."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_group_move_skips_locked
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.group-move-empty
+        behavior: "OBS-free and Qt-free. plan_group_move with an empty selection or ids missing from the scene returns an empty GroupMove."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_group_move_empty_or_unknown_selection
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.group-move-one-undo-step
+        behavior: "OBS-free and Qt-free. make_step from the plan ids yields one undo_stack::Step; one push and one pop restore all moved ids via plan_restore and leave the stack empty."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_group_move_is_one_undo_step
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.make-step-ids
+        behavior: "OBS-free and Qt-free. make_step holds the states of exactly the listed ids, each once, in ids order; unknown ids add nothing."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_make_step_only_listed_ids
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+    status: building

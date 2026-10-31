@@ -31,6 +31,7 @@ set(SMULTI_TEST_SOURCES
     test_encoder_recovery.cpp
     test_safe_zone.cpp
     test_undo_stack.cpp
+    test_multi_select.cpp
 )
 
 add_executable(
@@ -58,6 +59,7 @@ add_executable(
   ${CMAKE_SOURCE_DIR}/src/core/EncoderRecovery.cpp
   ${CMAKE_SOURCE_DIR}/src/core/SafeZone.cpp
   ${CMAKE_SOURCE_DIR}/src/core/UndoStack.cpp
+  ${CMAKE_SOURCE_DIR}/src/core/MultiSelect.cpp
 )
 target_compile_features(streammulticast_tests PRIVATE cxx_std_17)
 target_include_directories(

@@ -79,6 +79,7 @@ target_sources(
     src/core/ItemActions.cpp
     src/core/LockPolicy.cpp
     src/core/UndoStack.cpp
+    src/core/MultiSelect.cpp
     src/core/SceneLink.cpp
     src/core/VerticalTransition.cpp
     src/core/CanvasScaleRef.cpp
