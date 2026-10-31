@@ -132,4 +132,78 @@ size_t skipped_locked_count(const CopyPlan &plan)
 						 [](const CopySkip &s) { return s.locked; }));
 }
 
+namespace {
+
+bool trimmable(const SceneItemTransform &it)
+{
+	const Transform &t = it.t;
+	return t.rot == 0.0f && t.bounds_type == BoundsType::None &&
+	       t.alignment == (preview_edit::AlignLeft | preview_edit::AlignTop) && t.scale.x > 0 && t.scale.y > 0 &&
+	       it.source.w > 0 && it.source.h > 0;
+}
+
+/// Grows the crop of an already placed (scaled + offset) item so its visible part stays inside the canvas.
+/// Returns whether the crop changed. Whole source pixels only (truncated), so at most one source pixel of
+/// overflow can remain.
+bool trim_to_canvas(Transform &t, layout::Size source, layout::Size canvas)
+{
+	const float vis_w = static_cast<float>(source.w) - static_cast<float>(t.crop.left + t.crop.right);
+	const float vis_h = static_cast<float>(source.h) - static_cast<float>(t.crop.top + t.crop.bottom);
+	const float right = t.pos.x + vis_w * t.scale.x;
+	const float bottom = t.pos.y + vis_h * t.scale.y;
+	auto px = [](float overflow, float scale) { return overflow > 0 ? static_cast<int>(overflow / scale) : 0; };
+
+	const layout::Crop before = t.crop;
+	layout::Crop grown = before;
+	grown.left += px(-t.pos.x, t.scale.x);
+	grown.top += px(-t.pos.y, t.scale.y);
+	grown.right += px(right - static_cast<float>(canvas.w), t.scale.x);
+	grown.bottom += px(bottom - static_cast<float>(canvas.h), t.scale.y);
+	grown = layout::clamp_crop(grown, source);
+
+	t.pos.x += static_cast<float>(grown.left - before.left) * t.scale.x;
+	t.pos.y += static_cast<float>(grown.top - before.top) * t.scale.y;
+	const bool changed = grown.left != before.left || grown.top != before.top || grown.right != before.right ||
+			     grown.bottom != before.bottom;
+	t.crop = grown;
+	return changed;
+}
+
+} // namespace
+
+std::vector<ScenePlacement> plan_scene_layout(const std::vector<SceneItemTransform> &items, layout::Size main_canvas,
+					      layout::Size vertical_canvas, SceneLayout mode)
+{
+	std::vector<ScenePlacement> out;
+	out.reserve(items.size());
+	if (main_canvas.w == 0 || main_canvas.h == 0 || vertical_canvas.w == 0 || vertical_canvas.h == 0) {
+		for (const auto &it : items)
+			out.push_back({it.id, it.t, false});
+		return out;
+	}
+
+	float s, ox, oy;
+	if (mode == SceneLayout::Fit) {
+		const layout::ItemTransform f = layout::fit(main_canvas, vertical_canvas);
+		s = f.scale_x;
+		ox = f.pos_x;
+		oy = f.pos_y;
+	} else {
+		s = layout::fill(main_canvas, vertical_canvas).scale_x;
+		ox = (static_cast<float>(vertical_canvas.w) - static_cast<float>(main_canvas.w) * s) / 2.0f;
+		oy = (static_cast<float>(vertical_canvas.h) - static_cast<float>(main_canvas.h) * s) / 2.0f;
+	}
+
+	for (const auto &it : items) {
+		ScenePlacement p{it.id, it.t, false};
+		p.t.pos = {it.t.pos.x * s + ox, it.t.pos.y * s + oy};
+		p.t.scale = {it.t.scale.x * s, it.t.scale.y * s};
+		p.t.bounds = {it.t.bounds.x * s, it.t.bounds.y * s};
+		if (mode == SceneLayout::Crop && trimmable(it))
+			p.trimmed = trim_to_canvas(p.t, it.source, vertical_canvas);
+		out.push_back(p);
+	}
+	return out;
+}
+
 } // namespace smulti::item_actions

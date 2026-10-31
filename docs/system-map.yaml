@@ -1793,8 +1793,8 @@ nodes:
     status: building
   - id: item-actions
     lane: core
-    goal: "Pure helpers for the vertical dock's item actions: transform presets and unique source names."
-    owns: [item-actions.math, item-actions.copy-transform-plan]
+    goal: "Pure helpers for the vertical dock's item actions: transform presets, unique source names and the scene layout plan."
+    owns: [item-actions.math, item-actions.copy-transform-plan, item-actions.scene-layout-plan]
     needs: [layout-math, preview-edit]
     code:
       - src/core/ItemActions.hpp
@@ -1891,6 +1891,57 @@ nodes:
             result: passed
             run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-20; 4/6 new cases failed against a stub plan_copy_transform (the other 2 expect empty results), 12/12 passed after; full ctest 200/200; plugin built with SMULTI_STREAMLABS_TIKTOK OFF and ON (TASK-38)"
             checked_at: 2026-10-20
+      - id: item-actions.scene-layout-plan
+        behavior: "plan_scene_layout(items, main_canvas, vertical_canvas, mode) maps a whole main composition onto the vertical canvas with ONE uniform scale s and offset o, so relative positions survive: Fit takes s and o from layout::fit(main, vertical) (letterbox); Fill and Crop take s = layout::fill(main, vertical).scale_x and o = ((vw - mw*s)/2, (vh - mh*s)/2). Per item pos' = pos*s + o, scale' = scale*s, bounds' = bounds*s; rotation, alignment, bounds_type, bounds_alignment and crop are kept. Crop additionally trims items with rotation 0, bounds_type None, top-left alignment and positive scale: the source crop grows by the overflow in whole source pixels (truncated) through layout::clamp_crop and pos moves by the cropped amount, trimmed = true when the crop changed; every other item is placed like Fill with trimmed = false. A zero-sized canvas returns the items unchanged. Pure: item transforms are read from libobs by the adapter and never stored."
+        verification:
+          - kind: automated
+            reference: tests/test_item_actions.cpp
+            check: item_actions_scene_layout_fit_letterboxes
+            result: passed
+            run: "ctest --test-dir <tests build, Release, BUILD_TESTING=ON> -C Release -R item_actions_scene_layout, local run 2026-10-31 (MSVC 19.51); the 8 new cases failed to compile before plan_scene_layout existed, 8/8 passed after; full ctest 229/229 (TASK-9)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_item_actions.cpp
+            check: item_actions_scene_layout_fill_covers
+            result: passed
+            run: "ctest --test-dir <tests build, Release, BUILD_TESTING=ON> -C Release -R item_actions_scene_layout, local run 2026-10-31 (MSVC 19.51); the 8 new cases failed to compile before plan_scene_layout existed, 8/8 passed after; full ctest 229/229 (TASK-9)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_item_actions.cpp
+            check: item_actions_scene_layout_crop_trims_overflow
+            result: passed
+            run: "ctest --test-dir <tests build, Release, BUILD_TESTING=ON> -C Release -R item_actions_scene_layout, local run 2026-10-31 (MSVC 19.51); the 8 new cases failed to compile before plan_scene_layout existed, 8/8 passed after; full ctest 229/229 (TASK-9)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_item_actions.cpp
+            check: item_actions_scene_layout_keeps_relative_positions
+            result: passed
+            run: "ctest --test-dir <tests build, Release, BUILD_TESTING=ON> -C Release -R item_actions_scene_layout, local run 2026-10-31 (MSVC 19.51); the 8 new cases failed to compile before plan_scene_layout existed, 8/8 passed after; full ctest 229/229 (TASK-9)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_item_actions.cpp
+            check: item_actions_scene_layout_crop_skips_rotated_and_bounds
+            result: passed
+            run: "ctest --test-dir <tests build, Release, BUILD_TESTING=ON> -C Release -R item_actions_scene_layout, local run 2026-10-31 (MSVC 19.51); the 8 new cases failed to compile before plan_scene_layout existed, 8/8 passed after; full ctest 229/229 (TASK-9)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_item_actions.cpp
+            check: item_actions_scene_layout_crop_keeps_inside_items
+            result: passed
+            run: "ctest --test-dir <tests build, Release, BUILD_TESTING=ON> -C Release -R item_actions_scene_layout, local run 2026-10-31 (MSVC 19.51); the 8 new cases failed to compile before plan_scene_layout existed, 8/8 passed after; full ctest 229/229 (TASK-9)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_item_actions.cpp
+            check: item_actions_scene_layout_crop_grows_existing_crop
+            result: passed
+            run: "ctest --test-dir <tests build, Release, BUILD_TESTING=ON> -C Release -R item_actions_scene_layout, local run 2026-10-31 (MSVC 19.51); the 8 new cases failed to compile before plan_scene_layout existed, 8/8 passed after; full ctest 229/229 (TASK-9)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_item_actions.cpp
+            check: item_actions_scene_layout_zero_canvas_identity
+            result: passed
+            run: "ctest --test-dir <tests build, Release, BUILD_TESTING=ON> -C Release -R item_actions_scene_layout, local run 2026-10-31 (MSVC 19.51); the 8 new cases failed to compile before plan_scene_layout existed, 8/8 passed after; full ctest 229/229 (TASK-9)"
+            checked_at: 2026-10-31
     status: building
   - id: release-staging
     lane: foundation

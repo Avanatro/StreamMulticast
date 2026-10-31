@@ -94,4 +94,32 @@ CopyPlan plan_copy_transform(const std::string &source_uuid, const std::string &
 /** How many scenes plan_copy_transform skipped because the item is locked. */
 size_t skipped_locked_count(const CopyPlan &plan);
 
+/** How the main composition is mapped onto the vertical canvas (one uniform scale for the whole scene). */
+enum class SceneLayout { Fit, Fill, Crop };
+
+/** One item of the scene copy (adapter output): its current transform and the size of its source in px. */
+struct SceneItemTransform {
+	int64_t id = 0;
+	Transform t;
+	layout::Size source;
+};
+
+struct ScenePlacement {
+	int64_t id = 0;
+	Transform t;
+	bool trimmed = false; ///< Crop mode only: the item's source crop was grown to end at the canvas edges
+};
+
+/**
+ * Lays the whole main composition onto the vertical canvas with ONE uniform scale s and offset o, so the
+ * relative positions of all items survive: Fit uses layout::fit (letterbox), Fill and Crop use the
+ * layout::fill scale centred on the canvas. Per item pos' = pos*s + o, scale' = scale*s, bounds' = bounds*s;
+ * rotation, alignment, bounds type, bounds alignment and crop are kept. Crop additionally trims the items it
+ * can do exactly (rotation 0, no bounds, top-left alignment, positive scale): the source crop grows
+ * (layout::clamp_crop) so the visible part ends at the canvas edges and pos moves by the cropped amount.
+ * Other items are placed like Fill (trimmed = false). A zero-sized canvas returns the items unchanged.
+ */
+std::vector<ScenePlacement> plan_scene_layout(const std::vector<SceneItemTransform> &items, layout::Size main_canvas,
+					      layout::Size vertical_canvas, SceneLayout mode);
+
 } // namespace smulti::item_actions

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace smulti;
 using item_actions::BoundsType;
@@ -208,4 +209,128 @@ SMULTI_TEST(item_actions_copy_transform_no_targets_when_unique)
 	const auto plan = item_actions::plan_copy_transform("cam", "u-a", c);
 	EXPECT_TRUE(plan.targets.empty());
 	EXPECT_TRUE(plan.skipped.empty());
+}
+
+// --- plan_scene_layout (main 1920x1080 -> vertical 1080x1920) ---
+
+namespace {
+item_actions::SceneItemTransform full_screen_item(int64_t id = 1)
+{
+	item_actions::SceneItemTransform it;
+	it.id = id;
+	it.source = {1920, 1080};
+	return it; // pos 0,0, scale 1, top-left alignment, no bounds, rot 0
+}
+const layout::Size kMain{1920, 1080};
+const layout::Size kVert{1080, 1920};
+} // namespace
+
+SMULTI_TEST(item_actions_scene_layout_fit_letterboxes)
+{
+	const auto r = item_actions::plan_scene_layout({full_screen_item()}, kMain, kVert, item_actions::SceneLayout::Fit);
+	EXPECT_EQ(r.size(), size_t(1));
+	EXPECT_TRUE(near(r[0].t.scale.x, 0.5625f) && near(r[0].t.scale.y, 0.5625f));
+	EXPECT_TRUE(near(r[0].t.pos.x, 0) && near(r[0].t.pos.y, 656.25f));
+	EXPECT_TRUE(!r[0].trimmed);
+}
+
+SMULTI_TEST(item_actions_scene_layout_fill_covers)
+{
+	auto it = full_screen_item();
+	it.t.crop = {3, 4, 5, 6};
+	const auto r = item_actions::plan_scene_layout({it}, kMain, kVert, item_actions::SceneLayout::Fill);
+	EXPECT_TRUE(near(r[0].t.scale.x, 1.7778f, 0.001f));
+	EXPECT_TRUE(near(r[0].t.pos.x, -1166.67f) && near(r[0].t.pos.y, 0));
+	EXPECT_EQ(r[0].t.crop.left, 3); // Fill never touches the crop
+	EXPECT_EQ(r[0].t.crop.bottom, 6);
+	EXPECT_TRUE(!r[0].trimmed);
+}
+
+SMULTI_TEST(item_actions_scene_layout_crop_trims_overflow)
+{
+	const auto r = item_actions::plan_scene_layout({full_screen_item()}, kMain, kVert, item_actions::SceneLayout::Crop);
+	EXPECT_EQ(r[0].t.crop.left, 656);
+	EXPECT_EQ(r[0].t.crop.right, 656);
+	EXPECT_EQ(r[0].t.crop.top, 0);
+	EXPECT_TRUE(near(r[0].t.pos.x, 0, 1.0f)); // within one source pixel of the canvas edge
+	EXPECT_TRUE(near(r[0].t.scale.x, 1.7778f, 0.001f));
+	EXPECT_TRUE(r[0].trimmed);
+}
+
+SMULTI_TEST(item_actions_scene_layout_keeps_relative_positions)
+{
+	auto a = full_screen_item(1);
+	auto b = full_screen_item(2);
+	a.t.pos = {200, 300};
+	b.t.pos = {300, 300};
+	for (auto mode : {item_actions::SceneLayout::Fit, item_actions::SceneLayout::Fill}) {
+		const auto r = item_actions::plan_scene_layout({a, b}, kMain, kVert, mode);
+		const float s = r[0].t.scale.x;
+		EXPECT_TRUE(near(r[1].t.pos.x - r[0].t.pos.x, 100 * s));
+		EXPECT_TRUE(near(r[1].t.pos.y - r[0].t.pos.y, 0));
+	}
+}
+
+SMULTI_TEST(item_actions_scene_layout_crop_skips_rotated_and_bounds)
+{
+	auto rotated = full_screen_item(1);
+	rotated.t.rot = 90;
+	auto bounded = full_screen_item(2);
+	bounded.t.bounds_type = item_actions::BoundsType::ScaleInner;
+	bounded.t.bounds = {1920, 1080};
+	bounded.t.bounds_alignment = 5;
+	auto centred = full_screen_item(3);
+	centred.t.alignment = 0; // centre alignment is not trimmed either
+	const auto r =
+		item_actions::plan_scene_layout({rotated, bounded, centred}, kMain, kVert, item_actions::SceneLayout::Crop);
+	for (const auto &p : r) {
+		EXPECT_TRUE(!p.trimmed);
+		EXPECT_EQ(p.t.crop.left, 0);
+		EXPECT_TRUE(near(p.t.scale.x, 1.7778f, 0.001f)); // placed like Fill
+	}
+	EXPECT_TRUE(near(r[0].t.rot, 90)); // rotation kept
+	EXPECT_TRUE(near(r[1].t.bounds.x, 1920 * 1.77778f, 0.05f)); // bounds scaled with s
+	EXPECT_TRUE(r[1].t.bounds_type == item_actions::BoundsType::ScaleInner);
+	EXPECT_EQ(r[1].t.bounds_alignment, uint32_t(5));
+	EXPECT_EQ(r[2].t.alignment, uint32_t(0));
+}
+
+SMULTI_TEST(item_actions_scene_layout_crop_keeps_inside_items)
+{
+	auto small = full_screen_item(1);
+	small.source = {200, 100};
+	small.t.pos = {960, 540}; // main centre; after Fill + offset it stays inside the vertical canvas
+	const auto r = item_actions::plan_scene_layout({small}, kMain, kVert, item_actions::SceneLayout::Crop);
+	EXPECT_TRUE(!r[0].trimmed);
+	EXPECT_EQ(r[0].t.crop.left, 0);
+	EXPECT_EQ(r[0].t.crop.right, 0);
+}
+
+SMULTI_TEST(item_actions_scene_layout_crop_grows_existing_crop)
+{
+	auto it = full_screen_item();
+	it.t.crop = {100, 0, 0, 0};
+	it.t.pos = {100, 0}; // item starts 100 px in, visible width 1820
+	const auto r = item_actions::plan_scene_layout({it}, kMain, kVert, item_actions::SceneLayout::Crop);
+	EXPECT_TRUE(r[0].trimmed);
+	EXPECT_TRUE(r[0].t.crop.left > 100);
+	EXPECT_TRUE(r[0].t.crop.right > 0);
+	EXPECT_TRUE(r[0].t.pos.x >= -1.0f && r[0].t.pos.x <= 1.0f);
+}
+
+SMULTI_TEST(item_actions_scene_layout_zero_canvas_identity)
+{
+	auto it = full_screen_item();
+	it.t.pos = {12, 34};
+	it.t.scale = {2, 3};
+	for (auto mode : {item_actions::SceneLayout::Fit, item_actions::SceneLayout::Fill, item_actions::SceneLayout::Crop}) {
+		for (const auto &sizes : {std::pair<layout::Size, layout::Size>{{0, 1080}, kVert},
+					  std::pair<layout::Size, layout::Size>{kMain, {1080, 0}}}) {
+			const auto r = item_actions::plan_scene_layout({it}, sizes.first, sizes.second, mode);
+			EXPECT_EQ(r.size(), size_t(1));
+			EXPECT_TRUE(near(r[0].t.pos.x, 12) && near(r[0].t.pos.y, 34));
+			EXPECT_TRUE(near(r[0].t.scale.x, 2) && near(r[0].t.scale.y, 3));
+			EXPECT_TRUE(!r[0].trimmed);
+		}
+	}
 }
