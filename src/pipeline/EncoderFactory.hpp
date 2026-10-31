@@ -129,6 +129,13 @@ public:
 	 */
 	static std::string encoder_type_id(EncoderBackend backend);
 
+	/**
+	 * True when the backend's encoder reports OBS_ENCODER_CAP_DYN_BITRATE (can change its
+	 * bitrate while live, which libobs dynamic bitrate and yield-first rely on).
+	 * False for an unregistered encoder id.
+	 */
+	static bool supports_dynamic_bitrate(EncoderBackend backend);
+
 private:
 	/**
 	 * Check whether a given encoder type ID is registered in OBS.

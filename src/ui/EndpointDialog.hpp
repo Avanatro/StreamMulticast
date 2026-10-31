@@ -78,6 +78,8 @@ private:
 	void populate_from_endpoint();
 	Endpoint collect_from_form() const;
 	void populate_canvas_combo();
+	/** Yield is disabled and unchecked while Dynamic is on; refreshes the note label. */
+	void refresh_bitrate_options();
 	/** Select the entry for this ref; a ref missing from the list gets a "(missing)" entry. */
 	void select_canvas(const std::string &uuid, const std::string &name);
 
@@ -97,6 +99,9 @@ private:
 	QComboBox   *m_audio_cb     {nullptr};
 	QComboBox   *m_canvas_cb    {nullptr};   ///< Video canvas: Main (empty ref) or a canvas uuid + name
 	QCheckBox   *m_linked_cb    {nullptr};
+	QCheckBox   *m_dynamic_cb   {nullptr};   ///< Dynamic bitrate (libobs DBR)
+	QCheckBox   *m_yield_cb     {nullptr};   ///< Yield first (disabled while dynamic is on)
+	QLabel      *m_bitrate_note {nullptr};   ///< capability / exclusivity hint, hidden when empty
 	QPushButton *m_import_btn   {nullptr};   ///< v1.0.6 — Import from active OBS profile
 	QPushButton *m_test_btn     {nullptr};
 	QPushButton *m_save_btn     {nullptr};

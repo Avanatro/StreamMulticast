@@ -12,6 +12,7 @@ GPLv2 — see LICENSE for full text.
 #include "../core/MainServiceTarget.hpp"
 #include "../core/EndpointRegistry.hpp"
 #include "../core/CanvasMigration.hpp"
+#include "../core/BitrateYield.hpp"
 #include "../pipeline/CanvasLookup.hpp"
 #ifdef SMULTI_STREAMLABS_TIKTOK
 #include "../core/StreamlabsTikTok.hpp"
@@ -23,6 +24,7 @@ GPLv2 — see LICENSE for full text.
 #include <QtWidgets/QToolButton>
 #endif
 
+#include <QtCore/QSignalBlocker>
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QFormLayout>
@@ -141,6 +143,16 @@ void EndpointDialog::setup_ui()
 	m_bitrate_spin->setSuffix(tr(" kbps"));
 	form->addRow(tr("Video Bitrate:"), m_bitrate_spin);
 
+	/* Dynamic bitrate / yield first */
+	m_dynamic_cb = new QCheckBox(tr("Dynamic bitrate (lower bitrate when the connection struggles)"), this);
+	form->addRow(QString(), m_dynamic_cb);
+	m_yield_cb = new QCheckBox(tr("Yield first (this endpoint lowers its bitrate before the main stream)"), this);
+	form->addRow(QString(), m_yield_cb);
+	m_bitrate_note = new QLabel(this);
+	m_bitrate_note->setWordWrap(true);
+	m_bitrate_note->setVisible(false);
+	form->addRow(QString(), m_bitrate_note);
+
 	/* Keyframe Interval */
 	m_keyint_spin = new QSpinBox(this);
 	m_keyint_spin->setRange(1, 10);
@@ -211,6 +223,31 @@ void EndpointDialog::setup_ui()
 	connect(m_test_btn,   &QPushButton::clicked, this, &EndpointDialog::on_test_connection);
 	connect(m_save_btn,   &QPushButton::clicked, this, &EndpointDialog::on_save);
 	connect(m_cancel_btn, &QPushButton::clicked, this, &QDialog::reject);
+	connect(m_dynamic_cb, &QCheckBox::toggled, this, [this](bool) { refresh_bitrate_options(); });
+	connect(m_yield_cb, &QCheckBox::toggled, this, [this](bool) { refresh_bitrate_options(); });
+	connect(m_backend_cb, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+	        [this](int) { refresh_bitrate_options(); });
+}
+
+/* -----------------------------------------------------------------------
+ * refresh_bitrate_options — Dynamic bitrate and Yield first are exclusive:
+ * Yield is shown disabled and unchecked while Dynamic is on (the dialog
+ * saves it as false). The note comes from bitrate_yield::capability_note.
+ * ----------------------------------------------------------------------- */
+void EndpointDialog::refresh_bitrate_options()
+{
+	const bool dynamic = m_dynamic_cb->isChecked();
+	if (dynamic && m_yield_cb->isChecked()) {
+		QSignalBlocker block(m_yield_cb);
+		m_yield_cb->setChecked(false);
+	}
+	m_yield_cb->setEnabled(!dynamic);
+
+	const auto backend = static_cast<EncoderBackend>(m_backend_cb->currentData().toInt());
+	const std::string note = bitrate_yield::capability_note(
+		EncoderFactory::supports_dynamic_bitrate(backend), dynamic, m_yield_cb->isChecked());
+	m_bitrate_note->setText(QString::fromStdString(note));
+	m_bitrate_note->setVisible(!note.empty());
 }
 
 /* -----------------------------------------------------------------------
@@ -252,6 +289,11 @@ void EndpointDialog::populate_from_endpoint()
 			break;
 		}
 	}
+
+	/* Dynamic bitrate / yield first (after the backend combo so the note matches) */
+	m_dynamic_cb->setChecked(m_endpoint.dynamic_bitrate);
+	m_yield_cb->setChecked(m_endpoint.yield_first);
+	refresh_bitrate_options();
 
 	/* Canvas combo */
 	select_canvas(m_endpoint.canvas_uuid, m_endpoint.canvas_name);
@@ -388,6 +430,8 @@ Endpoint EndpointDialog::collect_from_form() const
 	ep.canvas_uuid          = m_canvas_cb->currentData(kCanvasUuidRole).toString().toStdString();
 	ep.canvas_name          = m_canvas_cb->currentData(kCanvasNameRole).toString().toStdString();
 	ep.linked_to_main       = m_linked_cb->isChecked();
+	ep.dynamic_bitrate      = m_dynamic_cb->isChecked();
+	ep.yield_first          = !ep.dynamic_bitrate && m_yield_cb->isChecked(); // exclusive: normalised here, not in deserialize
 	ep.encoder_backend      = static_cast<EncoderBackend>(
 	                              m_backend_cb->currentData().toInt());
 #ifdef SMULTI_STREAMLABS_TIKTOK

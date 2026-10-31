@@ -46,6 +46,9 @@ static_assert(kStopCodeConnectFailed == OBS_OUTPUT_CONNECT_FAILED && kStopCodeEr
 		      kStopCodeDisconnected == OBS_OUTPUT_DISCONNECTED && kStopCodeEncodeError == OBS_OUTPUT_ENCODE_ERROR,
 	      "core/EncoderRecovery stop codes must match obs-defs.h");
 
+/* rtmp_output setting name (libobs plugins/obs-outputs/rtmp-stream.h OPT_DYN_BITRATE). */
+constexpr const char *kOptDynBitrate = "dyn_bitrate";
+
 constexpr const char *kEncoderFallbackError = "Encoder fallback: x264 veryfast";
 
 /** Short backend name for the fallback warning ("NVENC" in the usual case). */
@@ -353,6 +356,11 @@ void OutputController::do_create_output()
 
 	/* Output settings */
 	obs_data_t *output_settings = obs_data_create();
+	/* libobs rtmp-stream reads this at start; it is ignored when the encoder lacks
+	 * OBS_ENCODER_CAP_DYN_BITRATE or a stream delay is set. */
+	obs_data_set_bool(output_settings, kOptDynBitrate, m_endpoint.dynamic_bitrate);
+	obs_log(LOG_INFO, "OutputController [%s]: dynamic bitrate %s",
+	        m_endpoint.name.c_str(), m_endpoint.dynamic_bitrate ? "on" : "off");
 
 	std::string output_name = "smulti_output_" + m_endpoint.id;
 	obs_output_t *new_output = obs_output_create(

@@ -78,6 +78,14 @@ std::string EncoderFactory::backend_label(EncoderBackend backend)
 	}
 }
 
+bool EncoderFactory::supports_dynamic_bitrate(EncoderBackend backend)
+{
+	const std::string id = encoder_type_id(backend);
+	if (!is_encoder_available(id))
+		return false;
+	return (obs_get_encoder_caps(id.c_str()) & OBS_ENCODER_CAP_DYN_BITRATE) != 0;
+}
+
 /* -----------------------------------------------------------------------
  * is_encoder_available — membership check against the cached encoder-ID
  * set (see available_encoder_ids() above for the one-time

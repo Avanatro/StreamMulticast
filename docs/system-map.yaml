@@ -203,6 +203,9 @@ nodes:
       - id: encoder-factory.record-encoder
         behavior: "create_record_video_encoder builds the vertical recording encoder from a RecordEncoderChoice (rate_control plus quality key; x264 preset veryfast, profile high) on the caller's video_t, with the same set_video and lifetime rule as create_video_encoder; create_aac_encoder (name, bitrate, mix) is shared by endpoints and the recorder; available_encoder_types exposes the once-enumerated id set. Only compiled locally."
         verification: []
+      - id: encoder-factory.dyn-bitrate-cap
+        behavior: "EncoderFactory::supports_dynamic_bitrate(backend) is true when obs_get_encoder_caps of the backend's encoder id has OBS_ENCODER_CAP_DYN_BITRATE; an encoder id that is not registered returns false. It needs libobs, so there is no unit test; the dialog uses it for the capability note."
+        verification: []
     status: building
   - id: canvas-selection
     lane: pipeline
@@ -905,6 +908,12 @@ nodes:
           - kind: manual
             reference: "OBS runtime check (ON build): Tiktok endpoint linked to main; start the main stream; log shows 'streamlabs tiktok: session started for 'Tiktok'', TikTok receives video; stop the main stream; log shows 'session ended (success=true)'; with no token the endpoint shows the error and Twitch still streams (not run in this session, TASK-28)"
             result: pending
+      - id: output-lifecycle.dyn-bitrate-setting
+        behavior: "do_create_output sets the rtmp_output setting dyn_bitrate (OPT_DYN_BITRATE in libobs obs-outputs rtmp-stream.h, verified against the 33.0.0 tag and the 31.1.1 build dependency) from Endpoint.dynamic_bitrate before obs_output_create, for every session including the provider (Streamlabs) path, and logs the endpoint name with on/off only. libobs applies it at output start only when the video encoder has OBS_ENCODER_CAP_DYN_BITRATE and no stream delay is set; libobs owns the runtime DBR state. Endpoint.dynamic_bitrate in config.json is the single source."
+        verification:
+          - kind: manual
+            reference: "HG-3 OBS runtime check: an endpoint with Dynamic bitrate on and an NVENC encoder logs 'Dynamic bitrate enabled' for smulti_output_<id> in the OBS log; with an encoder without the capability libobs logs 'Dynamic bitrate disabled' (not run in this session)"
+            result: pending
     status: building
   - id: endpoint-registry
     lane: core
@@ -978,7 +987,7 @@ nodes:
     lane: ui
     goal: "User edits one endpoint with import helpers and validation."
     owns: [ui.endpoint-form]
-    needs: [endpoint-model, service-import, encoder-factory, platform-server-table, endpoint-validation, canvas-selection, streamlabs-tiktok, streamlabs-client, streamlabs-token-vault, streamlabs-login-flow]
+    needs: [endpoint-model, service-import, encoder-factory, platform-server-table, endpoint-validation, canvas-selection, streamlabs-tiktok, streamlabs-client, streamlabs-token-vault, streamlabs-login-flow, bitrate-yield]
     code:
       - src/ui/EndpointDialog.hpp
       - src/ui/EndpointDialog.cpp
@@ -1006,6 +1015,12 @@ nodes:
         verification:
           - kind: manual
             reference: "OBS runtime check (ON build): Dima clicks 'Log in with Streamlabs', logs in, sees 'Connected as @user' (not run in this session; plugin compiled with -DSMULTI_STREAMLABS_TIKTOK=ON in D:/OpenWorld/StreamMulticast-build/release-sltt, TASK-32)"
+            result: pending
+      - id: ui-endpoint-dialog.bitrate-options
+        behavior: "Two checkboxes, 'Dynamic bitrate (lower bitrate when the connection struggles)' and 'Yield first (this endpoint lowers its bitrate before the main stream)', load from and save into the Endpoint (collect_from_form still starts from the stored endpoint). They are exclusive: checking Dynamic unchecks and disables Yield and saves yield_first=false (normalised in the dialog only, never in Endpoint::deserialize). A note label shows bitrate_yield::capability_note for the chosen encoder (EncoderFactory::supports_dynamic_bitrate) and refreshes on encoder or checkbox change; it is hidden when empty."
+        verification:
+          - kind: manual
+            reference: "HG-3/HG-5 OBS runtime check: tick Dynamic bitrate, save, reopen (still ticked; dyn_bitrate reaches the output, see output-lifecycle.dyn-bitrate-setting); Yield is disabled while Dynamic is on; with NVENC no note, with an encoder that lacks the capability the note names OBS_ENCODER_CAP_DYN_BITRATE (not run in this session)"
             result: pending
     status: building
   - id: ui-config-tab
