@@ -2,6 +2,7 @@
 #include "TestRunner.hpp"
 #include "core/ItemActions.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 using namespace smulti;
@@ -100,10 +101,35 @@ SMULTI_TEST(item_actions_center_v)
 
 SMULTI_TEST(item_actions_unique_name)
 {
-	EXPECT_EQ(item_actions::unique_name("Webcam", {}), std::string("Webcam"));
-	EXPECT_EQ(item_actions::unique_name("Webcam", {"Webcam"}), std::string("Webcam 2"));
-	EXPECT_EQ(item_actions::unique_name("Webcam", {"Webcam", "Webcam 2", "Webcam 4"}), std::string("Webcam 3"));
-	EXPECT_EQ(item_actions::unique_name("Webcam", {"webcam"}), std::string("Webcam")); // exact comparison
+	auto in = [](std::vector<std::string> existing) {
+		return [existing](const std::string &n) {
+			return std::find(existing.begin(), existing.end(), n) != existing.end();
+		};
+	};
+	EXPECT_EQ(item_actions::unique_name("Webcam", in({})), std::string("Webcam"));
+	EXPECT_EQ(item_actions::unique_name("Webcam", in({"Webcam"})), std::string("Webcam 2"));
+	EXPECT_EQ(item_actions::unique_name("Webcam", in({"Webcam", "Webcam 2", "Webcam 4"})), std::string("Webcam 3"));
+	EXPECT_EQ(item_actions::unique_name("Webcam", in({"webcam"})), std::string("Webcam")); // exact comparison
+}
+
+SMULTI_TEST(item_actions_unique_name_paren_suffix)
+{
+	const std::vector<std::string> existing{"Game", "Game (2)"};
+	auto taken = [&](const std::string &n) { return std::find(existing.begin(), existing.end(), n) != existing.end(); };
+	EXPECT_EQ(item_actions::unique_name("Game", taken, " (", ")"), std::string("Game (3)"));
+	EXPECT_EQ(item_actions::unique_name("Other", taken, " (", ")"), std::string("Other"));
+}
+
+SMULTI_TEST(item_actions_unique_name_predicate_form)
+{
+	const std::vector<std::string> existing{"Scene", "Scene 2"};
+	auto taken = [&](const std::string &n) { return std::find(existing.begin(), existing.end(), n) != existing.end(); };
+	EXPECT_EQ(item_actions::unique_name("Scene", taken), std::string("Scene 3"));
+	EXPECT_EQ(item_actions::unique_name("Free", taken), std::string("Free"));
+	// Cap: everything taken -> the "new" fallback of the canvas helper.
+	auto all = [](const std::string &) { return true; };
+	EXPECT_EQ(item_actions::unique_name("X", all), std::string("X new"));
+	EXPECT_EQ(item_actions::unique_name("X", all, " (", ")"), std::string("X (new)"));
 }
 
 // ---- copy transform to the same source in other scenes ----

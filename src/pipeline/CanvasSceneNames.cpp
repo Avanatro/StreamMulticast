@@ -39,16 +39,4 @@ bool canvas_has_name(obs_canvas_t *canvas, const std::string &name)
 	return true;
 }
 
-std::string unique_name_in(obs_canvas_t *canvas, const std::string &base, const char *open, const char *close)
-{
-	if (!canvas_has_name(canvas, base))
-		return base;
-	for (int i = 2; i < 10000; ++i) {
-		std::string candidate = base + open + std::to_string(i) + close;
-		if (!canvas_has_name(canvas, candidate))
-			return candidate;
-	}
-	return base + open + "new" + close;
-}
-
 } // namespace smulti

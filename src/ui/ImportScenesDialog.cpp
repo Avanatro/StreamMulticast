@@ -8,6 +8,7 @@ GPLv2 — see LICENSE for full text.
 #include "ImportScenesDialog.hpp"
 
 #include "../core/CanvasScaleRef.hpp"
+#include "../core/ItemActions.hpp"
 #include "../pipeline/CanvasLookup.hpp"
 #include "../pipeline/CanvasSceneNames.hpp"
 #include "../pipeline/OwnedCanvas.hpp"
@@ -383,7 +384,8 @@ ImportOutcome import_scene(OwnedCanvas &owned, const ImportSelection &sel)
 		 * canvas, whose size gives every item scale_ref {0,0} when that canvas has no video) and never the
 		 * libobs canvas move (it leaves the scene's context mutex pointing into the destination canvas,
 		 * which obs_canvas_destroy frees before the scene's deferred destroy: use-after-free on close). */
-		const std::string wanted = unique_name_in(dst, sel.scene_name, " (", ")");
+		const std::string wanted = item_actions::unique_name(
+			sel.scene_name, [&](const std::string &n) { return canvas_has_name(dst, n); }, " (", ")");
 		copy = obs_canvas_scene_create(dst, wanted.c_str());
 		if (!copy) {
 			result = failed(out, "Could not create the scene in the vertical canvas.");

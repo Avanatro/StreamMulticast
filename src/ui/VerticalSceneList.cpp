@@ -7,6 +7,7 @@ GPLv2 — see LICENSE for full text.
 
 #include "VerticalSceneList.hpp"
 
+#include "../core/ItemActions.hpp"
 #include "../pipeline/Autosave.hpp"
 #include "../pipeline/CanvasSceneNames.hpp"
 #include "../pipeline/OwnedCanvas.hpp"
@@ -239,7 +240,7 @@ void VerticalSceneList::on_add()
 		return;
 	}
 
-	const std::string name = unique_name_in(canvas, kNewSceneBase);
+	const std::string name = item_actions::unique_name(kNewSceneBase, [&](const std::string &n) { return canvas_has_name(canvas, n); });
 	obs_scene_t *scene = obs_canvas_scene_create(canvas, name.c_str());
 	const bool created = scene != nullptr;
 	if (scene) {

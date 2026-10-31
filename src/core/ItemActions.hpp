@@ -10,6 +10,7 @@ GPLv2 — see LICENSE for full text.
 #include "PreviewEdit.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -48,8 +49,13 @@ preview_edit::Vec2 center_horizontally(const preview_edit::Item &item, layout::S
 /** New position: the item's axis-aligned extent is centred on the canvas, the horizontal position is kept. */
 preview_edit::Vec2 center_vertically(const preview_edit::Item &item, layout::Size canvas);
 
-/** base if free, else "base 2", "base 3", ... (the OBS naming style). Comparison is exact. */
-std::string unique_name(const std::string &base, const std::vector<std::string> &existing);
+/**
+ * `base` if `taken(base)` is false, else `base<open>2<close>`, `base<open>3<close>` ... up to 9999, then
+ * `base<open>new<close>`. The OBS naming style by default ("Webcam 2"); import copies use " (" and ")".
+ * The caller decides what "taken" means (exact comparison against a name list, a canvas lookup, ...).
+ */
+std::string unique_name(const std::string &base, const std::function<bool(const std::string &)> &taken,
+			const char *open = " ", const char *close = "");
 
 /** One item of a candidate scene (adapter output): which scene, which item, which source, locked or not. */
 struct SceneItemRef {

@@ -74,16 +74,17 @@ preview_edit::Vec2 center_vertically(const preview_edit::Item &item, layout::Siz
 	return {item.pos.x, item.pos.y + dy};
 }
 
-std::string unique_name(const std::string &base, const std::vector<std::string> &existing)
+std::string unique_name(const std::string &base, const std::function<bool(const std::string &)> &taken,
+			const char *open, const char *close)
 {
-	auto taken = [&](const std::string &n) { return std::find(existing.begin(), existing.end(), n) != existing.end(); };
 	if (!taken(base))
 		return base;
-	for (int i = 2;; ++i) {
-		const std::string candidate = base + " " + std::to_string(i);
+	for (int i = 2; i < 10000; ++i) {
+		std::string candidate = base + open + std::to_string(i) + close;
 		if (!taken(candidate))
 			return candidate;
 	}
+	return base + open + "new" + close;
 }
 
 CopyPlan plan_copy_transform(const std::string &source_uuid, const std::string &origin_scene_uuid,

@@ -267,6 +267,18 @@ std::vector<std::string> all_source_names()
 	return out.names;
 }
 
+bool is_source_name(const std::vector<std::string> &names, const std::string &n)
+{
+	return std::find(names.begin(), names.end(), n) != names.end();
+}
+
+/** A free source name derived from `base`, checked against every global source and scene name. */
+std::string unique_source_name(const std::string &base)
+{
+	const std::vector<std::string> names = all_source_names();
+	return item_actions::unique_name(base, [&](const std::string &n) { return is_source_name(names, n); });
+}
+
 bool name_taken(const std::string &name)
 {
 	obs_source_t *existing = obs_get_source_by_name(name.c_str());
@@ -983,7 +995,7 @@ void VerticalItemList::on_add_new()
 	const char *dn = obs_source_get_display_name(type.id.c_str());
 	if (dn && *dn)
 		display = QString::fromUtf8(dn);
-	std::string name = item_actions::unique_name(display.toStdString(), all_source_names());
+	std::string name = unique_source_name(display.toStdString());
 	QString message = tr("Name of the new source (it is created as a normal, global OBS source and added to "
 			     "the vertical scene only):");
 	for (;;) {
@@ -994,13 +1006,13 @@ void VerticalItemList::on_add_new()
 		name = typed.trimmed().toStdString();
 		if (name.empty()) {
 			message = tr("The name must not be empty. Name of the new source:");
-			name = item_actions::unique_name(display.toStdString(), all_source_names());
+			name = unique_source_name(display.toStdString());
 			continue;
 		}
 		if (name_taken(name)) {
 			message = tr("A source named \"%1\" already exists. Choose another name:")
 					  .arg(QString::fromStdString(name));
-			name = item_actions::unique_name(name, all_source_names());
+			name = unique_source_name(name);
 			continue;
 		}
 		break;

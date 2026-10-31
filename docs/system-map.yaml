@@ -1751,7 +1751,7 @@ nodes:
       - tests/test_item_actions.cpp
     works_when:
       - id: item-actions.math
-        behavior: "OBS-free and Qt-free. fit_canvas / fill_canvas return bounds SCALE_INNER / SCALE_OUTER of the canvas size at (0,0) with bounds alignment centre, rotation 0, alignment top-left and the item's crop and scale kept (a zero canvas yields no bounds). reset_transform is scale 1, position 0, no bounds, no crop, rotation 0, alignment top-left. center_horizontally / center_vertically shift the position so the axis-aligned extent of the item's corners (rotation and bounds included) is centred on the canvas on that axis only. unique_name returns the base or 'base 2', 'base 3', ... with exact comparison."
+        behavior: "OBS-free and Qt-free. fit_canvas / fill_canvas return bounds SCALE_INNER / SCALE_OUTER of the canvas size at (0,0) with bounds alignment centre, rotation 0, alignment top-left and the item's crop and scale kept (a zero canvas yields no bounds). reset_transform is scale 1, position 0, no bounds, no crop, rotation 0, alignment top-left. center_horizontally / center_vertically shift the position so the axis-aligned extent of the item's corners (rotation and bounds included) is centred on the canvas on that axis only. unique_name(base, taken, open = ' ', close = '') is the one naming rule of the plugin: base if taken(base) is false, else base+open+N+close for N = 2..9999, then base+open+'new'+close; what 'taken' means is the caller's predicate (exact name list for sources, canvas name table for scenes; ' (' / ')' for import copies)."
         verification:
           - kind: automated
             reference: tests/test_item_actions.cpp
@@ -1789,6 +1789,18 @@ nodes:
             result: passed
             run: "ctest --test-dir build_tests -C Release -R item_actions_, local run 2026-10-19; 5/6 failed against a stub ItemActions.cpp (item_actions_reset equals the stub's default), 6/6 passed after; full ctest 142/142 (TASK-30)"
             checked_at: 2026-10-19
+          - kind: automated
+            reference: tests/test_item_actions.cpp
+            check: item_actions_unique_name_paren_suffix
+            result: passed
+            run: "ctest --test-dir bt_a7b8 -C Release -R item_actions_unique_name, local run 2026-10-31 (Release tests build, MSVC 19.51); new cases failed to compile before the predicate overload, 3/3 passed after; full ctest 214/214 (TASK-7)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_item_actions.cpp
+            check: item_actions_unique_name_predicate_form
+            result: passed
+            run: "ctest --test-dir bt_a7b8 -C Release -R item_actions_unique_name, local run 2026-10-31 (Release tests build, MSVC 19.51); new cases failed to compile before the predicate overload, 3/3 passed after; full ctest 214/214 (TASK-7)"
+            checked_at: 2026-10-31
       - id: item-actions.copy-transform-plan
         behavior: "plan_copy_transform(source_uuid, origin_scene_uuid, candidates) decides which other scenes receive the origin item's transform. Candidates are SceneItemRef {scene_uuid, scene_name, item_id, source_uuid, locked}. A scene is a target when it is not the origin and holds the source exactly once, unlocked; 2+ instances give skipped 'source appears N times' (never guessed), a locked item gives skipped 'locked'; scenes without the source are neither. Sources match by uuid only (an empty uuid matches nothing). Targets and skipped are ordered by scene name."
         verification:
