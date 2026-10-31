@@ -7,6 +7,8 @@ GPLv2 — see LICENSE for full text.
 
 #pragma once
 
+#include "../core/UndoStack.hpp"
+
 #include <QtCore/QObject>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QWidget>
@@ -104,8 +106,12 @@ public:
 	/** Rebuild the Links tab (main scene list changed). UI thread. */
 	void refresh_links();
 
-	/** Disconnect the scene list from the canvas signals; any thread. Call before the canvas is released. */
+	/** Disconnect the scene list from the canvas signals; any thread. Call before the canvas is released.
+	 * Also empties the undo stack (collection change / canvas removal start from no history). */
 	void detach_scene_signals();
+
+	/** Ctrl+Z: pops the newest step of the undo stack and writes it back (lock-aware). UI thread. */
+	void undo_last();
 
 private:
 	QWidget *build_record_tab();
@@ -114,10 +120,15 @@ private:
 	QWidget *build_replay_group(QWidget *parent);
 	void update_replay_ui(); ///< UI thread: Start/Stop button, status line and memory note from the buffer
 	void on_replay_settings_changed();
+	void sync_history(); ///< UI thread: key the undo stack to the owned canvas and its active scene
 
 	OwnedCanvas &m_canvas;
 	VerticalRecorder &m_recorder;
 	bool m_shut_down = false; ///< shutdown_preview() ran: no more refreshes
+	/** The one undo history of the vertical editor (G2), passed by reference to the preview, the Sources list and
+	 * the transform panel. Declared before the child widgets that hold the reference; they never touch it in their
+	 * destructors. */
+	undo_stack::Stack m_history;
 	VerticalSelection *m_selection = nullptr; ///< child; re-parented last so it is deleted after the widgets
 	QPushButton *m_record = nullptr;
 	QCheckBox *m_record_with_main = nullptr;

@@ -18,6 +18,7 @@ GPLv2 — see LICENSE for full text.
 
 #include "../core/SafeZone.hpp"
 
+#include <obs.h>
 #include <obs-frontend-api.h>
 #include <util/config-file.h>
 
@@ -26,6 +27,8 @@ GPLv2 — see LICENSE for full text.
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QPointer>
+#include <QShortcut>
+#include <QThread>
 #include <QStyle>
 #include <QVBoxLayout>
 #include <QtWidgets/QCheckBox>
@@ -71,7 +74,7 @@ VerticalCanvasDock::VerticalCanvasDock(OwnedCanvas &canvas, VerticalRecorder &re
 	zone_row->addWidget(m_safe_zone, 1);
 	layout->addLayout(zone_row);
 
-	m_preview = new CanvasPreview(canvas, *m_selection, this);
+	m_preview = new CanvasPreview(canvas, *m_selection, m_history, this);
 	layout->addWidget(m_preview, 3);
 
 	{
@@ -104,7 +107,7 @@ VerticalCanvasDock::VerticalCanvasDock(OwnedCanvas &canvas, VerticalRecorder &re
 	m_tabs = new QTabWidget(this);
 	m_scenes = new VerticalSceneList(canvas, m_tabs);
 	m_tabs->addTab(m_scenes, tr("Scenes"));
-	m_items = new VerticalItemList(canvas, *m_selection, m_tabs);
+	m_items = new VerticalItemList(canvas, *m_selection, m_history, m_tabs);
 	m_tabs->addTab(m_items, tr("Sources"));
 	m_links = new VerticalSceneLink(canvas, m_tabs);
 	m_tabs->addTab(m_links, tr("Links"));
@@ -128,6 +131,15 @@ VerticalCanvasDock::VerticalCanvasDock(OwnedCanvas &canvas, VerticalRecorder &re
 		if (m_preview)
 			m_preview->refresh_overlay();
 	});
+
+	/* Ctrl+Z reaches undo_last() through exactly one path per key press. Preview focused: the preview claims the
+	 * key in ShortcutOverride, so this shortcut cannot fire and its key handler calls undo_last(). Any other child
+	 * of the dock focused: only this shortcut sees the key (a text field keeps its own text undo, Qt lets a line
+	 * edit claim Ctrl+Z first). */
+	m_preview->set_undo_handler([this]() { undo_last(); });
+	auto *undo_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Z), this);
+	undo_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+	connect(undo_shortcut, &QShortcut::activated, this, [this]() { undo_last(); });
 	m_selection->setParent(this);
 
 	/* The recorder calls back on the UI thread; the dock may be destroyed by Qt first at OBS exit. */
@@ -143,10 +155,11 @@ VerticalCanvasDock::VerticalCanvasDock(OwnedCanvas &canvas, VerticalRecorder &re
 			[self]() {
 				if (!self || self->m_shut_down)
 					return;
-				if (self->m_scenes)
-					self->m_scenes->refresh();
-				if (self->m_items)
-					self->m_items->refresh();
+					if (self->m_scenes)
+						self->m_scenes->refresh();
+					if (self->m_items)
+						self->m_items->refresh();
+				self->sync_history(); // a scene switch drops the history now, not at the next push
 			},
 			Qt::QueuedConnection);
 	});
@@ -379,7 +392,46 @@ void VerticalCanvasDock::refresh_scenes()
 		m_scenes->refresh();
 	if (m_items)
 		m_items->refresh();
+	sync_history(); // after ensure(): a new collection / canvas has another uuid, so the history is gone
 	refresh_links();
+}
+
+/* Records {owned canvas uuid, active scene uuid} on the stack, which clears itself when either changed; no scene
+ * (canvas absent) = nothing left to undo. */
+void VerticalCanvasDock::sync_history()
+{
+	if (m_shut_down || !m_items)
+		return;
+	const std::string canvas_uuid = m_canvas.uuid();
+	const bool has_scene = m_items->with_active_scene(
+		[&](obs_scene_t *, const std::string &scene_uuid) { m_history.sync({canvas_uuid, scene_uuid}); });
+	if (!has_scene)
+		m_history.clear();
+}
+
+void VerticalCanvasDock::undo_last()
+{
+	if (m_shut_down || !m_items || !m_preview || m_preview->dragging())
+		return;
+	m_preview->end_nudge_burst(); // the next nudge starts its own step
+	RestoreResult result = RestoreResult::NothingToUndo;
+	const std::string canvas_uuid = m_canvas.uuid();
+	const bool has_scene = m_items->with_active_scene([&](obs_scene_t *scene, const std::string &scene_uuid) {
+		result = restore_last_step(m_history, canvas_uuid, scene, scene_uuid); // syncs, pops, writes lock-aware
+	});
+	if (!has_scene) {
+		m_history.clear();
+		return;
+	}
+	if (result == RestoreResult::ConsumedNothingWritten)
+		m_items->show_status(tr("Nothing to undo (items locked or removed)"));
+	else if (result == RestoreResult::Restored)
+		m_items->show_status(QString());
+	if (result == RestoreResult::Restored) {
+		request_autosave("preview undo");
+		m_items->reload_editor(true);
+	}
+	m_preview->refresh_overlay();
 }
 
 void VerticalCanvasDock::refresh_links()
@@ -390,6 +442,12 @@ void VerticalCanvasDock::refresh_links()
 
 void VerticalCanvasDock::detach_scene_signals()
 {
+	/* Collection changing / canvas removal: no history across them. The stack is UI thread only and this may run on
+	 * a libobs signal thread, so a foreign thread queues the clear. */
+	if (QThread::currentThread() == thread())
+		m_history.clear();
+	else
+		QMetaObject::invokeMethod(this, [this]() { m_history.clear(); }, Qt::QueuedConnection);
 	if (m_scenes)
 		m_scenes->detach_signals();
 	if (m_items)
@@ -399,6 +457,7 @@ void VerticalCanvasDock::detach_scene_signals()
 void VerticalCanvasDock::shutdown_preview()
 {
 	m_shut_down = true;
+	m_history.clear();
 	m_canvas.set_active_scene_listener(nullptr);
 	if (m_scenes)
 		m_scenes->shutdown();

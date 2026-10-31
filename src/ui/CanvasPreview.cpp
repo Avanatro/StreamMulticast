@@ -27,6 +27,7 @@ GPLv2 — see LICENSE for full text.
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 namespace smulti {
@@ -57,10 +58,12 @@ QSize pixel_size(const QWidget *w)
 
 } // namespace
 
-CanvasPreview::CanvasPreview(OwnedCanvas &canvas, VerticalSelection &selection, QWidget *parent)
+CanvasPreview::CanvasPreview(OwnedCanvas &canvas, VerticalSelection &selection, undo_stack::Stack &history,
+			     QWidget *parent)
 	: QWidget(parent),
 	  m_canvas(canvas),
-	  m_selection(selection)
+	  m_selection(selection),
+	  m_history(history)
 {
 	setAttribute(Qt::WA_NativeWindow);
 	setAttribute(Qt::WA_PaintOnScreen);
@@ -89,7 +92,7 @@ void CanvasPreview::shutdown()
 {
 	m_shutdown = true;
 	m_drag = Drag{};
-	m_undo = Undo{};
+	m_history.clear();
 	preview_edit::end_nudge_burst(m_nudge_burst);
 	m_hover_id = 0;
 	m_access = nullptr; // never reach the scene access (and the list behind it) again
@@ -454,6 +457,87 @@ preview_edit::Item read_preview_item(obs_sceneitem_t *item)
 	return out;
 }
 
+item_actions::Transform read_item_transform(obs_sceneitem_t *item)
+{
+	obs_transform_info info = {};
+	obs_sceneitem_get_info2(item, &info);
+	obs_sceneitem_crop crop = {};
+	obs_sceneitem_get_crop(item, &crop);
+
+	item_actions::Transform t;
+	t.pos = {info.pos.x, info.pos.y};
+	t.rot = info.rot;
+	t.scale = {info.scale.x, info.scale.y};
+	t.alignment = info.alignment;
+	t.bounds_type = info.bounds_type == OBS_BOUNDS_NONE          ? item_actions::BoundsType::None
+			: info.bounds_type == OBS_BOUNDS_SCALE_OUTER ? item_actions::BoundsType::ScaleOuter
+								     : item_actions::BoundsType::ScaleInner;
+	t.bounds = {info.bounds.x, info.bounds.y};
+	t.bounds_alignment = info.bounds_alignment;
+	t.crop = {crop.left, crop.top, crop.right, crop.bottom};
+	return t;
+}
+
+namespace {
+
+item_actions::BoundsType bounds_class(obs_bounds_type raw)
+{
+	return raw == OBS_BOUNDS_NONE          ? item_actions::BoundsType::None
+	       : raw == OBS_BOUNDS_SCALE_OUTER ? item_actions::BoundsType::ScaleOuter
+					       : item_actions::BoundsType::ScaleInner;
+}
+
+bool same_transform(const item_actions::Transform &a, const item_actions::Transform &b)
+{
+	return a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.rot == b.rot && a.scale.x == b.scale.x &&
+	       a.scale.y == b.scale.y && a.alignment == b.alignment && a.bounds_type == b.bounds_type &&
+	       a.bounds.x == b.bounds.x && a.bounds.y == b.bounds.y && a.bounds_alignment == b.bounds_alignment &&
+	       a.crop.left == b.crop.left && a.crop.top == b.crop.top && a.crop.right == b.crop.right &&
+	       a.crop.bottom == b.crop.bottom;
+}
+
+} // namespace
+
+bool write_item_transform(obs_sceneitem_t *item, const item_actions::Transform &t)
+{
+	/* Same lock gate as the preview, the panel and the menus. */
+	if (!lock_policy::may_write(obs_sceneitem_locked(item)))
+		return false;
+	obs_transform_info info = {};
+	obs_sceneitem_get_info2(item, &info); // keeps crop_to_bounds and a raw bounds type of the same class
+	vec2_set(&info.pos, t.pos.x, t.pos.y);
+	info.rot = t.rot;
+	vec2_set(&info.scale, t.scale.x, t.scale.y);
+	info.alignment = t.alignment;
+	if (bounds_class(info.bounds_type) != t.bounds_type)
+		info.bounds_type = t.bounds_type == item_actions::BoundsType::None         ? OBS_BOUNDS_NONE
+				   : t.bounds_type == item_actions::BoundsType::ScaleOuter ? OBS_BOUNDS_SCALE_OUTER
+											   : OBS_BOUNDS_SCALE_INNER;
+	vec2_set(&info.bounds, t.bounds.x, t.bounds.y);
+	info.bounds_alignment = t.bounds_alignment;
+	obs_sceneitem_crop crop = {};
+	crop.left = t.crop.left;
+	crop.top = t.crop.top;
+	crop.right = t.crop.right;
+	crop.bottom = t.crop.bottom;
+
+	obs_sceneitem_defer_update_begin(item);
+	obs_sceneitem_set_info2(item, &info);
+	obs_sceneitem_set_crop(item, &crop);
+	obs_sceneitem_defer_update_end(item);
+	return true;
+}
+
+bool record_undo_step(undo_stack::Stack &stack, const std::string &canvas_uuid, const std::string &scene_uuid,
+		      int64_t item_id, const item_actions::Transform &before, const item_actions::Transform &after)
+{
+	if (item_id == 0 || same_transform(before, after))
+		return false;
+	stack.sync({canvas_uuid, scene_uuid}); // before every push: a new scene/canvas starts an empty history
+	stack.push({scene_uuid, {{item_id, before}}});
+	return true;
+}
+
 namespace {
 
 bool collect_items(obs_scene_t *, obs_sceneitem_t *item, void *param)
@@ -497,6 +581,50 @@ Qt::CursorShape to_qt(preview_edit::Cursor c)
 }
 
 } // namespace
+
+RestoreResult restore_last_step(undo_stack::Stack &stack, const std::string &canvas_uuid, obs_scene_t *scene,
+				const std::string &scene_uuid)
+{
+	stack.sync({canvas_uuid, scene_uuid}); // before every pop: a step of another scene/canvas is gone by now
+	const std::optional<undo_stack::Step> step = stack.pop();
+	if (!step)
+		return RestoreResult::NothingToUndo;
+
+	std::vector<preview_edit::Item> current;
+	obs_scene_enum_items(scene, collect_items, &current);
+	bool written = false;
+	/* Only what plan_restore lets through (item still there, not locked); never straight from step.before. */
+	for (const undo_stack::ItemState &st : undo_stack::plan_restore(*step, current)) {
+		FindById f;
+		f.id = st.id;
+		obs_scene_enum_items(scene, find_by_id, &f);
+		if (!f.found)
+			continue;
+		written = write_item_transform(f.found, st.t) || written;
+		obs_sceneitem_release(f.found);
+	}
+	return written ? RestoreResult::Restored : RestoreResult::ConsumedNothingWritten;
+}
+
+bool CanvasPreview::read_transform(const std::string &scene_uuid, int64_t id, item_actions::Transform &out) const
+{
+	if (!editing_allowed() || id == 0)
+		return false;
+	bool read = false;
+	m_access([&](obs_scene_t *scene, const std::string &uuid) {
+		if (uuid != scene_uuid)
+			return;
+		FindById f;
+		f.id = id;
+		obs_scene_enum_items(scene, find_by_id, &f);
+		if (!f.found)
+			return;
+		out = read_item_transform(f.found);
+		read = true;
+		obs_sceneitem_release(f.found);
+	});
+	return read;
+}
 
 bool CanvasPreview::editing_allowed() const
 {
@@ -742,6 +870,8 @@ void CanvasPreview::mousePressEvent(QMouseEvent *event)
 		drag.id = hit;
 		drag.start = *snap.find(hit);
 	}
+	/* The undo snapshot: the full transform before the first write of this drag, read once at press. */
+	drag.has_before = read_transform(drag.scene_uuid, drag.id, drag.before);
 	for (const auto &it : snap.items)
 		if (it.id != drag.id)
 			drag.others.push_back(it);
@@ -801,7 +931,7 @@ void CanvasPreview::mouseReleaseEvent(QMouseEvent *event)
 	finish_drag(false);
 }
 
-/* restore: Escape, put the transform captured at press back. Otherwise keep it and remember it for undo. */
+/* restore: Escape, put the transform captured at press back. Otherwise keep it and push one undo step. */
 void CanvasPreview::finish_drag(bool restore)
 {
 	if (m_drag.mode == DragMode::None)
@@ -811,11 +941,10 @@ void CanvasPreview::finish_drag(bool restore)
 	if (drag.changed) {
 		if (restore) {
 			write_item(drag.scene_uuid, drag.start);
-		} else {
-			m_undo.valid = true;
-			m_undo.scene_uuid = drag.scene_uuid;
-			m_undo.id = drag.id;
-			m_undo.before = drag.start;
+		} else if (drag.has_before) {
+			item_actions::Transform after;
+			if (read_transform(drag.scene_uuid, drag.id, after))
+				record_undo_step(m_history, m_canvas.uuid(), drag.scene_uuid, drag.id, drag.before, after);
 		}
 	}
 	refresh_overlay();
@@ -835,30 +964,22 @@ void CanvasPreview::nudge_selected(int dx, int dy, bool shift)
 	if (plan.empty())
 		return; // locked (or gone): arrow keys do nothing
 	const preview_edit::Item next = plan.front();
+	/* One undo step per burst: the full transform is read before the first nudge's write, pushed after it. */
+	const int64_t id = sel->id;
+	const bool begins = preview_edit::nudge_begins_step(m_nudge_burst, snap.scene_uuid, id, m_clock.elapsed());
+	item_actions::Transform before;
+	const bool have_before = begins && read_transform(snap.scene_uuid, id, before);
 	if (!write_item(snap.scene_uuid, next)) {
 		preview_edit::end_nudge_burst(m_nudge_burst);
 		return;
 	}
-	/* One undo step per burst: capture the transform before the first nudge only. */
-	if (preview_edit::nudge_begins_step(m_nudge_burst, snap.scene_uuid, sel->id, m_clock.elapsed()) ||
-	    !m_undo.valid) {
-		m_undo.valid = true;
-		m_undo.scene_uuid = snap.scene_uuid;
-		m_undo.id = sel->id;
-		m_undo.before = *sel;
+	if (begins) {
+		item_actions::Transform after;
+		const bool pushed = have_before && read_transform(snap.scene_uuid, id, after) &&
+				    record_undo_step(m_history, m_canvas.uuid(), snap.scene_uuid, id, before, after);
+		if (!pushed)
+			preview_edit::end_nudge_burst(m_nudge_burst); // no step: the next nudge must start one
 	}
-	refresh_overlay();
-	notify_edit();
-}
-
-void CanvasPreview::undo_last()
-{
-	if (!m_undo.valid)
-		return;
-	const Undo undo = m_undo;
-	m_undo = Undo{};
-	preview_edit::end_nudge_burst(m_nudge_burst);
-	write_item(undo.scene_uuid, undo.before); // refused when the scene changed or the item is gone
 	refresh_overlay();
 	notify_edit();
 }
@@ -884,8 +1005,8 @@ void CanvasPreview::keyPressEvent(QKeyEvent *event)
 			QWidget::keyPressEvent(event);
 			return;
 		}
-		if (undo && m_drag.mode == DragMode::None)
-			undo_last();
+		if (undo && m_drag.mode == DragMode::None && m_on_undo)
+			m_on_undo(); // the dock pops the shared stack
 		break; // redo: no-op here, so OBS's main-canvas redo never fires from the preview
 	}
 	case Qt::Key_Left:

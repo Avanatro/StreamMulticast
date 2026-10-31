@@ -79,7 +79,8 @@ class VerticalItemList : public QWidget {
 	Q_OBJECT
 
 public:
-	VerticalItemList(OwnedCanvas &canvas, VerticalSelection &selection, QWidget *parent = nullptr);
+	VerticalItemList(OwnedCanvas &canvas, VerticalSelection &selection, undo_stack::Stack &history,
+			 QWidget *parent = nullptr);
 	~VerticalItemList() override;
 
 	/** Rebuild the list and (re)connect the signals. UI thread only. */
@@ -105,6 +106,9 @@ public:
 
 	/** Reload the transform panel now (force: also while a field has focus). UI thread. */
 	void reload_editor(bool force);
+
+	/** One line of feedback in the Sources tab (e.g. the result of an undo). UI thread. */
+	void show_status(const QString &text) { set_status(text); }
 
 	/** Called on the UI thread after the items or a transform changed (throttled like the editor reload). */
 	void set_change_listener(std::function<void()> listener) { m_change_listener = std::move(listener); }
@@ -152,6 +156,7 @@ private:
 
 	OwnedCanvas &m_canvas;
 	VerticalSelection &m_selection;
+	undo_stack::Stack &m_history; ///< the dock's one undo stack; the Fit/Fill/Reset/Center presets push onto it
 	std::function<void()> m_change_listener;
 	QElapsedTimer m_reload_clock; ///< UI thread: last editor reload (30 Hz throttle)
 	QLabel *m_scene_label = nullptr;

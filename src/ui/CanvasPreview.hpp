@@ -7,8 +7,10 @@ GPLv2 — see LICENSE for full text.
 
 #pragma once
 
+#include "../core/ItemActions.hpp"
 #include "../core/PreviewEdit.hpp"
 #include "../core/SafeZone.hpp"
+#include "../core/UndoStack.hpp"
 
 #include <QtCore/QElapsedTimer>
 #include <QtWidgets/QWidget>
@@ -37,6 +39,33 @@ class VerticalSelection;
 /** Reads a scene item into the pure editor model (UI thread, item must be held by the caller). */
 preview_edit::Item read_preview_item(obs_sceneitem_t *item);
 
+/** Full transform of a scene item (position, rotation, scale, alignment, bounds, crop). UI thread, item held by the caller. */
+item_actions::Transform read_item_transform(obs_sceneitem_t *item);
+
+/**
+ * Writes a full transform in one deferred update, behind lock_policy::may_write (false = locked, nothing written).
+ * Bounds types libobs has but item_actions::Transform cannot name (stretch, width, ...) keep their raw type while
+ * the item stays in the same bounded/unbounded class; crop_to_bounds is kept. UI thread, item held by the caller.
+ */
+bool write_item_transform(obs_sceneitem_t *item, const item_actions::Transform &t);
+
+/**
+ * Records one undo step for an edit of one item: syncs the stack to {canvas_uuid, scene_uuid}, then pushes `before`
+ * unless `after` is the same transform (an edit that changed nothing is no step). True when a step was pushed.
+ */
+bool record_undo_step(undo_stack::Stack &stack, const std::string &canvas_uuid, const std::string &scene_uuid,
+		      int64_t item_id, const item_actions::Transform &before, const item_actions::Transform &after);
+
+enum class RestoreResult { NothingToUndo, Restored, ConsumedNothingWritten };
+
+/**
+ * Pops the newest step of `stack` (after syncing it to {canvas_uuid, scene_uuid}) and writes
+ * undo_stack::plan_restore(step, current items of `scene`) through write_item_transform. An empty plan consumes the
+ * step. `scene` must be the owned canvas' active scene with uuid `scene_uuid`, held by the caller. UI thread.
+ */
+RestoreResult restore_last_step(undo_stack::Stack &stack, const std::string &canvas_uuid, obs_scene_t *scene,
+				const std::string &scene_uuid);
+
 /**
  * Runs fn(scene, scene_uuid) with the owned canvas' active scene on the UI thread (all references are
  * taken and released inside the call; INV-6 checked there). False when there is no scene.
@@ -54,9 +83,21 @@ using PreviewSceneAccess =
  *
  * Editing (UI thread): click selects the topmost visible, unlocked item (handles of the selected item
  * first), drag moves (snapping; Ctrl = none) or resizes (corner keeps aspect, Shift = free), arrow keys
- * nudge 1 px (Shift 10), Escape cancels a drag, Ctrl+Z undoes the last drag/nudge (one step; the OBS
- * undo stack only covers the main canvas). Delete does nothing. The selection lives in the dock's
+ * nudge 1 px (Shift 10), Escape cancels a drag, Delete does nothing. The selection lives in the dock's
  * VerticalSelection (shared with the Sources list); this widget keeps no copy of it.
+ *
+ * Undo (OBS's own undo stack only covers the main canvas): ONE undo_stack::Stack (depth kDepth) is owned by
+ * VerticalCanvasDock and passed by reference to this widget, the TransformEditor and the VerticalItemList; there
+ * is no other history. Every edit pushes the full transform read from libobs BEFORE it: a drag at release (read
+ * once at press; moves and resizes alike), the first nudge of a burst, the panel's Apply/Fit/Fill and the Sources
+ * presets (Fit, Fill, Reset, Center H/V). The stack is synced to {owned canvas uuid, active scene uuid} before
+ * every push and every pop (record_undo_step / restore_last_step), so a scene, collection or canvas change drops
+ * the history; a step is pushed only when the transform really changed. Ctrl+Z pops in the dock
+ * (VerticalCanvasDock::undo_last): the step goes through undo_stack::plan_restore against the current items and is
+ * written by the lock-aware write_item_transform, never straight from the step. The key reaches the dock through
+ * this widget's key handler (it claims Ctrl+Z via ShortcutOverride, so the dock's QShortcut cannot fire for the
+ * same press) or, while another dock child has focus, through that QShortcut (WidgetWithChildrenShortcut). clear()
+ * runs in shutdown() and in the dock's collection/canvas teardown.
  *
  * Threads: the graphics thread only reads cached overlay corners (canvas px) under m_overlay_mutex; it
  * never sees a scene or item pointer. Every scene/item reference is taken and released inside one UI
@@ -71,7 +112,8 @@ class CanvasPreview : public QWidget {
 	Q_OBJECT
 
 public:
-	CanvasPreview(OwnedCanvas &canvas, VerticalSelection &selection, QWidget *parent = nullptr);
+	CanvasPreview(OwnedCanvas &canvas, VerticalSelection &selection, undo_stack::Stack &history,
+		      QWidget *parent = nullptr);
 	~CanvasPreview() override;
 
 	/** Scene access used for hit tests and writes (UI thread). Without it the preview is view-only. */
@@ -83,8 +125,17 @@ public:
 		m_context_handler = std::move(handler);
 	}
 
-	/** Called on the UI thread when an edit finished (drag release, Escape, undo, nudge). */
+	/** Called on the UI thread when an edit finished (drag release, Escape, nudge). */
 	void set_edit_listener(std::function<void()> listener) { m_edit_listener = std::move(listener); }
+
+	/** Ctrl+Z pressed while this widget has focus and no drag runs: the dock pops the shared stack. UI thread. */
+	void set_undo_handler(std::function<void()> handler) { m_on_undo = std::move(handler); }
+
+	/** True while a drag runs (no undo then). */
+	bool dragging() const { return m_drag.mode != DragMode::None; }
+
+	/** The next nudge starts a new undo step (called after an undo wrote transforms). UI thread. */
+	void end_nudge_burst() { preview_edit::end_nudge_burst(m_nudge_burst); }
 
 	/**
 	 * Safe-zone overlay (preview only, drawn in draw_overlay, never rendered into the canvas) and its
@@ -146,13 +197,8 @@ private:
 		std::vector<preview_edit::Item> others;
 		float snap_canvas = 0;
 		bool changed = false;
-	};
-
-	struct Undo {
-		bool valid = false;
-		std::string scene_uuid;
-		int64_t id = 0;
-		preview_edit::Item before;
+		item_actions::Transform before; ///< full transform read from libobs at press (the undo snapshot)
+		bool has_before = false;
 	};
 
 	/** What the graphics thread draws: geometry only, canvas px. */
@@ -179,15 +225,17 @@ private:
 	preview_edit::Vec2 event_pos(const QMouseEvent *event) const; ///< device px, like the display
 	void finish_drag(bool restore);
 	void nudge_selected(int dx, int dy, bool shift);
-	void undo_last();
+	bool read_transform(const std::string &scene_uuid, int64_t id, item_actions::Transform &out) const;
 	void update_hover(const preview_edit::Vec2 &widget_px);
 	void set_selected_overlay(const preview_edit::Item *item);
 	void notify_edit();
 
 	OwnedCanvas &m_canvas;
 	VerticalSelection &m_selection;
+	undo_stack::Stack &m_history; ///< the dock's one undo stack
 	PreviewSceneAccess m_access;
 	std::function<void()> m_edit_listener;
+	std::function<void()> m_on_undo;
 	std::function<void(const QPoint &, int64_t, const std::string &)> m_context_handler;
 
 	std::mutex m_display_mutex; ///< guards m_display (flush may come from a libobs signal thread)
@@ -197,7 +245,6 @@ private:
 
 	/* UI thread only */
 	Drag m_drag;
-	Undo m_undo;
 	preview_edit::NudgeBurst m_nudge_burst; ///< consecutive arrow nudges share one undo step
 	QElapsedTimer m_clock;                  ///< monotonic ms for the nudge burst
 	int64_t m_hover_id = 0;

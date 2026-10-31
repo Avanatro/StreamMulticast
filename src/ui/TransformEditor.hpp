@@ -7,6 +7,8 @@ GPLv2 — see LICENSE for full text.
 
 #pragma once
 
+#include "../core/UndoStack.hpp"
+
 #include <QtWidgets/QWidget>
 
 #include <atomic>
@@ -25,6 +27,8 @@ class QSpinBox;
 
 namespace smulti {
 
+class OwnedCanvas;
+
 /**
  * Runs fn(item) with a scene item of the owned canvas' active scene, on the calling (UI) thread.
  * The implementation takes every canvas, scene and item reference itself and releases all of them
@@ -40,12 +44,13 @@ using ItemAccessor = std::function<bool(const std::string &scene_uuid, int64_t i
  * numeric position, scale and crop. Holds only the item's numeric id, never a libobs reference.
  * Multi-field writes are wrapped in obs_sceneitem_defer_update_begin/end; bounds are always
  * OBS_BOUNDS_NONE and the alignment top-left so that pos/scale/crop mean what the fields say.
+ * Apply, Fit and Fill each push one step (the full transform before the write) onto the dock's undo stack.
  */
 class TransformEditor : public QWidget {
 	Q_OBJECT
 
 public:
-	explicit TransformEditor(ItemAccessor access, QWidget *parent = nullptr);
+	TransformEditor(ItemAccessor access, undo_stack::Stack &history, OwnedCanvas &canvas, QWidget *parent = nullptr);
 
 	/** Select the item to edit (0 = none) of the scene with scene_uuid and load its values. UI thread. */
 	void set_item(const std::string &scene_uuid, int64_t item_id);
@@ -68,6 +73,8 @@ private:
 	bool any_field_focused() const;
 
 	ItemAccessor m_access;
+	undo_stack::Stack &m_history; ///< the dock's one undo stack
+	OwnedCanvas &m_canvas;        ///< its uuid keys the stack context
 	int64_t m_item_id = 0;
 	std::string m_scene_uuid; ///< scene the id belongs to (ids are only unique per scene)
 
