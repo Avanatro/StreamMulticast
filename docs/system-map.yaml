@@ -2289,7 +2289,7 @@ nodes:
             run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
             checked_at: 2026-10-31
       - id: multi-select.rubber-band
-        behavior: "OBS-free and Qt-free. in_rect returns the visible items whose axis-aligned corner extent (preview_edit::corners) intersects the rectangle, locked ones included (selectable), hidden ones excluded, in bottom-to-top order."
+        behavior: "OBS-free and Qt-free. in_rect returns the visible items whose axis-aligned corner extent (preview_edit::corners) intersects the rectangle (touching counts, inclusive), locked ones included (selectable), hidden ones excluded, in bottom-to-top order."
         verification:
           - kind: automated
             reference: tests/test_multi_select.cpp
@@ -2366,6 +2366,51 @@ nodes:
           - kind: automated
             reference: tests/test_multi_select.cpp
             check: multi_select_make_step_only_listed_ids
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.make-step-group-move
+        behavior: "OBS-free and Qt-free. make_step(scene, GroupMove, states) records only gm.ids, so a locked member of the raw selection never lands in the step; an empty plan gives an empty step. It is the overload for drags."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_make_step_group_move_overload_skips_locked
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.rubber-band-zero-area
+        behavior: "OBS-free and Qt-free. A zero-area rectangle inside an item hits it; outside it hits nothing."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_rubber_band_zero_area_inside_item_hits
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.rubber-band-inclusive
+        behavior: "OBS-free and Qt-free. in_rect is inclusive: a rectangle touching an item edge hits it, one that misses by 1 px does not."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_rubber_band_touching_edge_hits_inclusive
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.rubber-band-rotated-aabb
+        behavior: "OBS-free and Qt-free. A rotated item is matched by the axis-aligned box of its four corners; a band in the empty corner of that box selects it (intended over-selection)."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_rubber_band_rotated_item_matches_aabb
+            result: passed
+            run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: multi-select.rubber-band-flipped
+        behavior: "OBS-free and Qt-free. An item with negative scale is selected by the area it really covers."
+        verification:
+          - kind: automated
+            reference: tests/test_multi_select.cpp
+            check: multi_select_rubber_band_flipped_item_selected_correctly
             result: passed
             run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
             checked_at: 2026-10-31

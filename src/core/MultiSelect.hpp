@@ -26,8 +26,10 @@ std::vector<int64_t> toggle(const std::vector<int64_t> &selection, int64_t id);
 
 /**
  * Rubber band: ids of the visible items whose axis-aligned corner extent intersects the rectangle spanned by
- * a and b (any corner order, touching counts). Locked items are included (they are selectable); hidden ones
- * are not. Result in the order of `bottom_to_top`.
+ * a and b (any corner order). Touching counts as intersecting (inclusive), so a zero-area rectangle inside an
+ * item hits it. A rotated item is matched by the axis-aligned box of its four corners (preview_edit::corners):
+ * a band in the empty corner of that box still selects it (over-selection at the corners is intended).
+ * Locked items are included (they are selectable); hidden ones are not. Result in the order of `bottom_to_top`.
  */
 std::vector<int64_t> in_rect(const std::vector<preview_edit::Item> &bottom_to_top, preview_edit::Vec2 a,
 			     preview_edit::Vec2 b);
@@ -41,12 +43,25 @@ struct GroupMove {
 /**
  * Every lock_policy::editable_ids member of `selection` moves by the same `delta` (canvas px); locked and
  * unknown ids are left out. The adapter derives delta from the grabbed item's snapped move
- * (preview_edit::move_position) minus its start position.
+ * (preview_edit::move_position) minus its start position. The adapter must call move_position with `others`
+ * that exclude every selected id; otherwise the grabbed item snaps to the start positions of its own moving
+ * group members.
  */
 GroupMove plan_group_move(const std::vector<preview_edit::Item> &start_items, const std::vector<int64_t> &selection,
 			  preview_edit::Vec2 delta);
 
-/** One undo step holding the before-states of exactly `ids` (ids order, each once, ids without a state skipped). */
+/**
+ * THE overload for a drag: one undo step holding the before-states of exactly the items the plan moved
+ * (gm.ids), so locked members of the raw selection can never be recorded.
+ */
+undo_stack::Step make_step(const std::string &scene_uuid, const GroupMove &gm,
+			   const std::vector<undo_stack::ItemState> &states);
+
+/**
+ * One undo step holding the before-states of exactly `ids` (ids order, each once, ids without a state skipped).
+ * Low-level form: `ids` must already be the editable ids. For drags use the GroupMove overload; passing the raw
+ * selection here would record locked members.
+ */
 undo_stack::Step make_step(const std::string &scene_uuid, const std::vector<int64_t> &ids,
 			   const std::vector<undo_stack::ItemState> &states);
 

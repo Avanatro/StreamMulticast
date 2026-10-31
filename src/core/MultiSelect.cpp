@@ -87,4 +87,10 @@ undo_stack::Step make_step(const std::string &scene_uuid, const std::vector<int6
 	return step;
 }
 
+undo_stack::Step make_step(const std::string &scene_uuid, const GroupMove &gm,
+			   const std::vector<undo_stack::ItemState> &states)
+{
+	return make_step(scene_uuid, gm.ids, states);
+}
+
 } // namespace smulti::multi_select
