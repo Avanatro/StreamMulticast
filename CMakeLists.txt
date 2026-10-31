@@ -78,6 +78,7 @@ target_sources(
     src/core/PreviewEdit.cpp
     src/core/ItemActions.cpp
     src/core/LockPolicy.cpp
+    src/core/UndoStack.cpp
     src/core/SceneLink.cpp
     src/core/VerticalTransition.cpp
     src/core/CanvasScaleRef.cpp

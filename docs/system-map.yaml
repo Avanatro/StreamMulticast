@@ -2168,3 +2168,95 @@ nodes:
             run: "ctest --test-dir build_tests -C Release -R streamlabs_tiktok_, local run 2026-10-19 (TASK-28 fix round 1); failed to compile before StreamlabsSessionBook existed, 16/16 passed after"
             checked_at: 2026-10-19
     status: building
+  - id: undo-stack
+    lane: core
+    goal: "Plugin-local undo history of the vertical editor: pre-edit transform snapshots of the active scene's items, bounded and cleared when the canvas or scene changes, restored only onto items that still exist and are unlocked. The live transforms and lock flags stay in libobs; the stack never holds live state."
+    owns: [undo.transform-stack]
+    needs: [item-actions, lock-policy, preview-edit]
+    code:
+      - src/core/UndoStack.hpp
+      - src/core/UndoStack.cpp
+      - tests/test_undo_stack.cpp
+    works_when:
+      - id: undo-stack.push-pop-order
+        behavior: "OBS-free and Qt-free. Steps pop newest first and then nullopt."
+        verification:
+          - kind: automated
+            reference: tests/test_undo_stack.cpp
+            check: undo_stack_push_pop_order
+            result: passed
+            run: "ctest -C Release -R undo_stack on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: undo-stack.depth-cap
+        behavior: "OBS-free and Qt-free. The stack keeps kDepth (50, DoD floor 20) steps and drops the oldest beyond it."
+        verification:
+          - kind: automated
+            reference: tests/test_undo_stack.cpp
+            check: undo_stack_depth_cap
+            result: passed
+            run: "ctest -C Release -R undo_stack on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: undo-stack.clears-on-scene-change
+        behavior: "OBS-free and Qt-free. sync clears the stack when the scene uuid changes and keeps it for an unchanged context."
+        verification:
+          - kind: automated
+            reference: tests/test_undo_stack.cpp
+            check: undo_stack_sync_clears_on_scene_change
+            result: passed
+            run: "ctest -C Release -R undo_stack on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: undo-stack.clears-on-canvas-change
+        behavior: "OBS-free and Qt-free. sync clears the stack when the canvas uuid changes, including canvas removal (empty canvas uuid)."
+        verification:
+          - kind: automated
+            reference: tests/test_undo_stack.cpp
+            check: undo_stack_sync_clears_on_canvas_change
+            result: passed
+            run: "ctest -C Release -R undo_stack on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: undo-stack.ignores-empty-step
+        behavior: "OBS-free and Qt-free. push ignores a step without before-states."
+        verification:
+          - kind: automated
+            reference: tests/test_undo_stack.cpp
+            check: undo_stack_ignores_empty_step
+            result: passed
+            run: "ctest -C Release -R undo_stack on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: undo-stack.ignores-other-scene-step
+        behavior: "OBS-free and Qt-free. push ignores a step whose scene uuid differs from the recorded scene."
+        verification:
+          - kind: automated
+            reference: tests/test_undo_stack.cpp
+            check: undo_stack_ignores_step_of_other_scene
+            result: passed
+            run: "ctest -C Release -R undo_stack on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: undo-stack.clear
+        behavior: "OBS-free and Qt-free. clear empties the stack and keeps the recorded context."
+        verification:
+          - kind: automated
+            reference: tests/test_undo_stack.cpp
+            check: undo_stack_clear_empties
+            result: passed
+            run: "ctest -C Release -R undo_stack on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: undo-stack.restore-skips-locked
+        behavior: "OBS-free and Qt-free. plan_restore omits items that are locked now (lock_policy::may_write)."
+        verification:
+          - kind: automated
+            reference: tests/test_undo_stack.cpp
+            check: undo_stack_restore_skips_locked
+            result: passed
+            run: "ctest -C Release -R undo_stack on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: undo-stack.restore-skips-missing
+        behavior: "OBS-free and Qt-free. plan_restore omits items that no longer exist in the scene."
+        verification:
+          - kind: automated
+            reference: tests/test_undo_stack.cpp
+            check: undo_stack_restore_skips_missing_item
+            result: passed
+            run: "ctest -C Release -R undo_stack on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+    status: building
