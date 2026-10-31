@@ -50,6 +50,27 @@ constexpr float kLockedDashPx = 6.0f;  ///< dash length of a locked item's outli
 constexpr float kLockedAlpha = 0.65f;   ///< locked outline is dimmer than the red of an editable one
 constexpr float kHandleDrawPx = 4.0f; ///< half side of a handle square (hit radius is larger, see PreviewEdit)
 constexpr float kHoverColor[3] = {0.0f, 0.5f, 1.0f};
+constexpr float kBandFillAlpha = 0.15f; ///< rubber band fill
+constexpr float kBandMinPx = 4.0f;      ///< a band shorter than this (device px per axis) is a plain click
+
+bool contains_id(const std::vector<int64_t> &ids, int64_t id)
+{
+	return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+
+/* Burst key of an arrow nudge: the id for one item, else an order-sensitive hash of the editable ids, so a changed
+ * editable set (an item locked or deleted meanwhile) starts a new undo step. */
+int64_t nudge_group_key(const std::vector<int64_t> &ids)
+{
+	if (ids.size() == 1)
+		return ids.front();
+	uint64_t h = 1469598103934665603ull; // FNV-1a
+	for (int64_t id : ids) {
+		h ^= static_cast<uint64_t>(id);
+		h *= 1099511628211ull;
+	}
+	return static_cast<int64_t>(h);
+}
 
 QSize pixel_size(const QWidget *w)
 {
@@ -74,9 +95,11 @@ CanvasPreview::CanvasPreview(OwnedCanvas &canvas, VerticalSelection &selection, 
 	setFocusPolicy(Qt::ClickFocus); // arrow keys / Escape / Ctrl+Z after a click
 	m_clock.start();
 	connect(&m_selection, &VerticalSelection::changed, this, [this] {
-		/* Another item (or none) is selected now, e.g. from the list or after a scene change: a running
-		 * drag no longer belongs to the selection. Keep what was dragged, stop. */
-		if (m_drag.mode != DragMode::None && m_selection.item_in(m_drag.scene_uuid) != m_drag.id)
+		/* Another selection (or none) now, e.g. from the list or after a scene change: a running item drag no
+		 * longer belongs to it. Keep what was dragged, stop. A rubber band does not depend on the selection. */
+		const bool item_drag =
+			m_drag.mode == DragMode::Move || m_drag.mode == DragMode::Resize || m_drag.mode == DragMode::Group;
+		if (item_drag && m_selection.ids_in(m_drag.scene_uuid) != m_drag.selection)
 			finish_drag(false);
 		preview_edit::end_nudge_burst(m_nudge_burst);
 		refresh_overlay();
@@ -301,6 +324,17 @@ void draw_outline(const std::array<Vec2, 4> &c, float thickness)
 		draw_line(c[i], c[(i + 1) % c.size()], thickness);
 }
 
+/* Filled axis-aligned rectangle between two canvas points (any corner order). */
+void draw_quad(Vec2 a, Vec2 b)
+{
+	gs_render_start(true);
+	gs_vertex2f(a.x, a.y);
+	gs_vertex2f(b.x, a.y);
+	gs_vertex2f(a.x, b.y);
+	gs_vertex2f(b.x, b.y);
+	gs_render_stop(GS_TRISTRIP);
+}
+
 void draw_rect(const layout::Rect &r)
 {
 	if (r.w <= 0 || r.h <= 0)
@@ -339,7 +373,7 @@ Vec2 mid(Vec2 a, Vec2 b)
 void CanvasPreview::draw_overlay(const Overlay &ov, layout::Size canvas, float canvas_per_px)
 {
 	const safe_zone::Zone zone = safe_zone::safe_zone_for(ov.safe_profile, canvas);
-	if (!zone.active && !ov.selected && !ov.hovered)
+	if (!zone.active && ov.selected.empty() && !ov.hovered && !ov.band)
 		return;
 	gs_effect_t *solid = obs_get_base_effect(OBS_EFFECT_SOLID);
 	gs_eparam_t *color = solid ? gs_effect_get_param_by_name(solid, "color") : nullptr;
@@ -384,7 +418,7 @@ void CanvasPreview::draw_overlay(const Overlay &ov, layout::Size canvas, float c
 				    kSafeMarkerPx * canvas_per_px * 0.5f); // text-free corner marker
 		}
 	}
-	if (!ov.selected && !ov.hovered) {
+	if (ov.selected.empty() && !ov.hovered && !ov.band) {
 		gs_load_vertexbuffer(nullptr);
 		return;
 	}
@@ -394,26 +428,40 @@ void CanvasPreview::draw_overlay(const Overlay &ov, layout::Size canvas, float c
 		while (gs_effect_loop(solid, "Solid"))
 			draw_outline(ov.hovered_corners, kHoverLinePx * canvas_per_px);
 	}
-	if (ov.selected) {
-		/* Editable: OBS selection red (0xFFFF0000) with handles. Locked: dimmer and dashed, no handles, so it is
-		 * visible why a drag does nothing. */
-		vec4_set(&c, 1.0f, 0.0f, 0.0f, ov.selected_locked ? kLockedAlpha : 1.0f);
+	/* Editable: OBS selection red (0xFFFF0000); handles only when exactly one editable item is selected. Locked:
+	 * dimmer and dashed, no handles, so it is visible why a drag does nothing. */
+	for (const Outline &o : ov.selected) {
+		vec4_set(&c, 1.0f, 0.0f, 0.0f, o.locked ? kLockedAlpha : 1.0f);
 		gs_effect_set_vec4(color, &c);
 		while (gs_effect_loop(solid, "Solid")) {
-			const auto &k = ov.selected_corners;
-			if (ov.selected_locked) {
+			const auto &k = o.corners;
+			if (o.locked) {
 				for (size_t i = 0; i < k.size(); ++i)
 					draw_dashed_line(k[i], k[(i + 1) % k.size()], kSelectLinePx * canvas_per_px,
 							 kLockedDashPx * canvas_per_px);
 			} else {
 				draw_outline(k, kSelectLinePx * canvas_per_px);
-				const float half = kHandleDrawPx * canvas_per_px;
-				for (size_t i = 0; i < k.size(); ++i) {
-					draw_square(k[i], half);
-					draw_square(mid(k[i], k[(i + 1) % k.size()]), half);
+				if (ov.show_handles) {
+					const float half = kHandleDrawPx * canvas_per_px;
+					for (size_t i = 0; i < k.size(); ++i) {
+						draw_square(k[i], half);
+						draw_square(mid(k[i], k[(i + 1) % k.size()]), half);
+					}
 				}
 			}
 		}
+	}
+	if (ov.band) {
+		vec4_set(&c, kHoverColor[0], kHoverColor[1], kHoverColor[2], kBandFillAlpha);
+		gs_effect_set_vec4(color, &c);
+		while (gs_effect_loop(solid, "Solid"))
+			draw_quad(ov.band_a, ov.band_b);
+		vec4_set(&c, kHoverColor[0], kHoverColor[1], kHoverColor[2], 1.0f);
+		gs_effect_set_vec4(color, &c);
+		const std::array<Vec2, 4> r{ov.band_a, Vec2{ov.band_b.x, ov.band_a.y}, ov.band_b,
+					    Vec2{ov.band_a.x, ov.band_b.y}};
+		while (gs_effect_loop(solid, "Solid"))
+			draw_outline(r, kHoverLinePx * canvas_per_px);
 	}
 	gs_load_vertexbuffer(nullptr); // like OBSBasicPreview::DrawSceneEditing
 }
@@ -491,11 +539,11 @@ bool same_state(const undo_stack::ItemState &sa, const undo_stack::ItemState &sb
 {
 	const item_actions::Transform &a = sa.t;
 	const item_actions::Transform &b = sb.t;
-	return sa.raw_bounds_type == sb.raw_bounds_type && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.rot == b.rot && a.scale.x == b.scale.x &&
-	       a.scale.y == b.scale.y && a.alignment == b.alignment && a.bounds_type == b.bounds_type &&
-	       a.bounds.x == b.bounds.x && a.bounds.y == b.bounds.y && a.bounds_alignment == b.bounds_alignment &&
-	       a.crop.left == b.crop.left && a.crop.top == b.crop.top && a.crop.right == b.crop.right &&
-	       a.crop.bottom == b.crop.bottom;
+	return sa.raw_bounds_type == sb.raw_bounds_type && a.pos.x == b.pos.x && a.pos.y == b.pos.y &&
+	       a.rot == b.rot && a.scale.x == b.scale.x && a.scale.y == b.scale.y && a.alignment == b.alignment &&
+	       a.bounds_type == b.bounds_type && a.bounds.x == b.bounds.x && a.bounds.y == b.bounds.y &&
+	       a.bounds_alignment == b.bounds_alignment && a.crop.left == b.crop.left && a.crop.top == b.crop.top &&
+	       a.crop.right == b.crop.right && a.crop.bottom == b.crop.bottom;
 }
 
 } // namespace
@@ -540,6 +588,29 @@ bool record_undo_step(undo_stack::Stack &stack, const std::string &canvas_uuid, 
 		return false;
 	stack.sync({canvas_uuid, scene_uuid}); // before every push: a new scene/canvas starts an empty history
 	stack.push({scene_uuid, {before}});
+	return true;
+}
+
+bool record_undo_step(undo_stack::Stack &stack, const std::string &canvas_uuid, const std::string &scene_uuid,
+		      const multi_select::GroupMove &gm, const std::vector<undo_stack::ItemState> &befores,
+		      const std::vector<undo_stack::ItemState> &afters)
+{
+	std::vector<undo_stack::ItemState> changed;
+	for (const undo_stack::ItemState &b : befores) {
+		if (b.id == 0)
+			continue;
+		const auto a = std::find_if(afters.begin(), afters.end(),
+					    [&b](const undo_stack::ItemState &x) { return x.id == b.id; });
+		if (a != afters.end() && !same_state(b, *a))
+			changed.push_back(b);
+	}
+	/* make_step keeps only gm.ids (the members the plan moved), so a locked member of the raw selection can never be
+	 * recorded; an empty step is no step. */
+	undo_stack::Step step = multi_select::make_step(scene_uuid, gm, changed);
+	if (step.before.empty())
+		return false;
+	stack.sync({canvas_uuid, scene_uuid}); // before every push: a new scene/canvas starts an empty history
+	stack.push(std::move(step));
 	return true;
 }
 
@@ -613,22 +684,47 @@ RestoreResult restore_last_step(undo_stack::Stack &stack, const std::string &can
 
 bool CanvasPreview::read_transform(const std::string &scene_uuid, int64_t id, undo_stack::ItemState &out) const
 {
-	if (!editing_allowed() || id == 0)
+	std::vector<undo_stack::ItemState> states;
+	if (id == 0 || !read_transforms(scene_uuid, {id}, states))
 		return false;
-	bool read = false;
+	out = states.front();
+	return true;
+}
+
+bool CanvasPreview::read_transforms(const std::string &scene_uuid, const std::vector<int64_t> &ids,
+				    std::vector<undo_stack::ItemState> &out) const
+{
+	out.clear();
+	if (!editing_allowed() || ids.empty())
+		return false;
 	m_access([&](obs_scene_t *scene, const std::string &uuid) {
 		if (uuid != scene_uuid)
 			return;
-		FindById f;
-		f.id = id;
-		obs_scene_enum_items(scene, find_by_id, &f);
-		if (!f.found)
-			return;
-		out = read_item_state(f.found);
-		read = true;
-		obs_sceneitem_release(f.found);
+		for (int64_t id : ids) {
+			if (id == 0)
+				continue;
+			FindById f;
+			f.id = id;
+			obs_scene_enum_items(scene, find_by_id, &f);
+			if (!f.found)
+				continue;
+			out.push_back(read_item_state(f.found));
+			obs_sceneitem_release(f.found);
+		}
 	});
-	return read;
+	return !out.empty();
+}
+
+std::vector<int64_t> CanvasPreview::valid_selection(const Snapshot &snap)
+{
+	const std::vector<int64_t> stored = m_selection.ids_in(snap.scene_uuid);
+	std::vector<int64_t> ids;
+	for (int64_t id : stored)
+		if (snap.find(id))
+			ids.push_back(id);
+	if (ids.size() != stored.size()) // an item of the selection is gone: drop its stale id from the one store
+		m_selection.set_many(snap.scene_uuid, ids, ids.empty() ? 0 : ids.back());
+	return ids;
 }
 
 bool CanvasPreview::editing_allowed() const
@@ -710,18 +806,30 @@ preview_edit::Vec2 CanvasPreview::event_pos(const QMouseEvent *event) const
 	return {static_cast<float>(p.x()), static_cast<float>(p.y())};
 }
 
-void CanvasPreview::set_selected_overlay(const preview_edit::Item *item)
+/* Caller holds m_overlay_mutex. Hidden items are not outlined (like OBS); handles only for exactly one editable. */
+void CanvasPreview::fill_selected(Overlay &ov, const std::vector<preview_edit::Item> &items)
 {
-	if (item && !item->visible)
-		item = nullptr; // OBS does not outline hidden items
+	ov.selected.clear();
+	for (const preview_edit::Item &it : items)
+		if (it.visible)
+			ov.selected.push_back({preview_edit::corners(it), it.locked});
+	ov.show_handles = items.size() == 1 && items.front().visible && !items.front().locked;
+}
+
+void CanvasPreview::set_selected_overlay(const std::vector<preview_edit::Item> &items)
+{
 	const float dpr = static_cast<float>(devicePixelRatioF());
 	std::lock_guard<std::mutex> lock(m_overlay_mutex);
 	m_overlay.dpr = dpr;
-	m_overlay.selected = item != nullptr;
-	if (item) {
-		m_overlay.selected_locked = item->locked;
-		m_overlay.selected_corners = preview_edit::corners(*item);
-	}
+	fill_selected(m_overlay, items);
+}
+
+void CanvasPreview::set_band_overlay(bool on, preview_edit::Vec2 a, preview_edit::Vec2 b)
+{
+	std::lock_guard<std::mutex> lock(m_overlay_mutex);
+	m_overlay.band = on;
+	m_overlay.band_a = a;
+	m_overlay.band_b = b;
 }
 
 void CanvasPreview::set_safe_zone(safe_zone::Profile profile)
@@ -735,22 +843,25 @@ void CanvasPreview::refresh_overlay()
 {
 	Snapshot snap;
 	const bool ok = take_snapshot(snap);
-	const preview_edit::Item *sel = ok ? snap.find(m_selection.item_in(snap.scene_uuid)) : nullptr;
+	std::vector<int64_t> ids;
+	std::vector<preview_edit::Item> selected;
+	if (ok) {
+		ids = m_selection.ids_in(snap.scene_uuid);
+		for (int64_t id : ids)
+			if (const preview_edit::Item *it = snap.find(id))
+				selected.push_back(*it);
+	}
 	const preview_edit::Item *hover = ok ? snap.find(m_hover_id) : nullptr;
-	if (hover && (hover == sel || !hover->visible || hover->locked))
+	if (hover && (contains_id(ids, hover->id) || !hover->visible || hover->locked))
 		hover = nullptr;
-	if (m_drag.mode != DragMode::None && sel)
+	const bool item_drag =
+		m_drag.mode == DragMode::Move || m_drag.mode == DragMode::Resize || m_drag.mode == DragMode::Group;
+	if (item_drag && !selected.empty())
 		return; // the drag owns the selected geometry until release
-	if (sel && !sel->visible)
-		sel = nullptr; // stays selected (list, panel), but OBS does not outline hidden items
 	const float dpr = static_cast<float>(devicePixelRatioF());
 	std::lock_guard<std::mutex> lock(m_overlay_mutex);
 	m_overlay.dpr = dpr;
-	m_overlay.selected = sel != nullptr;
-	if (sel) {
-		m_overlay.selected_locked = sel->locked;
-		m_overlay.selected_corners = preview_edit::corners(*sel);
-	}
+	fill_selected(m_overlay, selected);
 	m_overlay.hovered = hover != nullptr;
 	if (hover)
 		m_overlay.hovered_corners = preview_edit::corners(*hover);
@@ -809,7 +920,7 @@ void CanvasPreview::contextMenuEvent(QContextMenuEvent *event)
 		event->accept();
 		return;
 	}
-	m_selection.set(snap.scene_uuid, hit);
+	m_selection.set_many(snap.scene_uuid, {hit}, hit);
 	event->accept();
 	m_context_handler(event->globalPos(), hit, snap.scene_uuid);
 }
@@ -834,14 +945,42 @@ void CanvasPreview::mousePressEvent(QMouseEvent *event)
 	const preview_edit::Vec2 wp = event_pos(event);
 	const preview_edit::Vec2 cp = preview_edit::widget_to_canvas(view, wp);
 	const float dpr = static_cast<float>(devicePixelRatioF());
+	const bool ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
+	const std::vector<int64_t> selected = valid_selection(snap);
 
 	Drag drag;
 	drag.scene_uuid = snap.scene_uuid;
 	drag.press_canvas = cp;
 	drag.snap_canvas = preview_edit::widget_to_canvas_length(view, preview_edit::kSnapThresholdPx * dpr);
 
-	/* Handles of the selected item first (they reach outside its box), then the topmost item. */
-	const preview_edit::Item *sel = snap.find(m_selection.item_in(snap.scene_uuid));
+	/* A rubber band starts on empty canvas; the band rectangle itself is drawn by the overlay. */
+	auto start_band = [&](bool additive) {
+		drag.mode = DragMode::Band;
+		drag.press_widget = wp;
+		drag.band_end = cp;
+		drag.additive = additive;
+		drag.selection = selected; // the selection a Ctrl band toggles on
+		m_drag = std::move(drag);
+		preview_edit::end_nudge_burst(m_nudge_burst);
+		set_band_overlay(true, cp, cp);
+	};
+
+	if (ctrl) {
+		/* Ctrl+click toggles the topmost item (a locked one is selectable too) and never starts a drag; Ctrl on
+		 * empty canvas starts an additive band. */
+		const int64_t hit = lock_policy::pick_item(snap.items, cp).id;
+		if (hit == 0) {
+			start_band(true);
+			return;
+		}
+		m_selection.toggle(snap.scene_uuid, hit);
+		preview_edit::end_nudge_burst(m_nudge_burst);
+		refresh_overlay();
+		return;
+	}
+
+	/* Handles exist only for exactly one selected item; they reach outside its box, so they come first. */
+	const preview_edit::Item *sel = selected.size() == 1 ? snap.find(selected.front()) : nullptr;
 	if (sel && lock_policy::can_edit(snap.items, sel->id) && sel->visible) {
 		const preview_edit::Handle h =
 			preview_edit::hit_handle(*sel, view, wp, preview_edit::kHandleRadiusPx * dpr);
@@ -851,6 +990,24 @@ void CanvasPreview::mousePressEvent(QMouseEvent *event)
 			drag.handle_start = preview_edit::box_point(*sel, preview_edit::handle_unit(h));
 			drag.id = sel->id;
 			drag.start = *sel;
+		}
+	}
+	if (drag.mode == DragMode::None && selected.size() > 1) {
+		/* A press inside a selected, unlocked item grabs the whole group, even when another item lies on top
+		 * (like a click inside the single selected item). hit_item skips locked and hidden members. */
+		std::vector<preview_edit::Item> group;
+		for (const auto &it : snap.items)
+			if (contains_id(selected, it.id))
+				group.push_back(it);
+		const int64_t grabbed = preview_edit::hit_item(group, cp);
+		if (grabbed != 0) {
+			drag.mode = DragMode::Group;
+			drag.id = grabbed;
+			drag.start = *snap.find(grabbed);
+			drag.selection = selected;
+			for (int64_t id : selected)
+				if (const preview_edit::Item *it = snap.find(id))
+					drag.members.push_back(*it);
 		}
 	}
 	if (drag.mode == DragMode::None) {
@@ -863,10 +1020,10 @@ void CanvasPreview::mousePressEvent(QMouseEvent *event)
 			hit = lock_policy::pick_item(snap.items, cp).id; // topmost unlocked, else a locked one (select only)
 		if (hit == 0) {
 			m_selection.clear();
-			refresh_overlay();
+			start_band(false);
 			return;
 		}
-		m_selection.set(snap.scene_uuid, hit);
+		m_selection.set_many(snap.scene_uuid, {hit}, hit); // single select; always collapses a multi-selection
 		if (!lock_policy::can_edit(snap.items, hit)) {
 			refresh_overlay(); // a locked item is selected (outline, menu, panel) but never dragged
 			return;
@@ -875,16 +1032,21 @@ void CanvasPreview::mousePressEvent(QMouseEvent *event)
 		drag.id = hit;
 		drag.start = *snap.find(hit);
 	}
-	/* The undo snapshot: the full transform before the first write of this drag, read once at press. */
-	drag.has_before = read_transform(drag.scene_uuid, drag.id, drag.before);
+	if (drag.mode != DragMode::Group)
+		drag.selection = {drag.id};
+	/* The undo snapshots: the full transform of every item this drag may write, read once before the first write. */
+	read_transforms(drag.scene_uuid,
+			drag.mode == DragMode::Group ? lock_policy::editable_ids(snap.items, selected)
+						     : std::vector<int64_t>{drag.id},
+			drag.befores);
 	for (const auto &it : snap.items)
-		if (it.id != drag.id)
+		if (!contains_id(drag.selection, it.id)) // never snap to an item that moves along
 			drag.others.push_back(it);
 	if (m_safe_profile != safe_zone::Profile::Off) // the safe rect snaps like another item's box
 		drag.others.push_back(safe_zone::safe_zone_snap_item(safe_zone::safe_zone_for(m_safe_profile, canvas_size())));
 	m_drag = std::move(drag);
 	preview_edit::end_nudge_burst(m_nudge_burst);
-	set_selected_overlay(&m_drag.start);
+	set_selected_overlay(m_drag.mode == DragMode::Group ? m_drag.members : std::vector<preview_edit::Item>{m_drag.start});
 }
 
 void CanvasPreview::mouseMoveEvent(QMouseEvent *event)
@@ -906,9 +1068,40 @@ void CanvasPreview::mouseMoveEvent(QMouseEvent *event)
 	}
 
 	const preview_edit::View view = current_view();
-	const preview_edit::Vec2 delta = preview_edit::widget_to_canvas(view, wp) - m_drag.press_canvas;
+	const preview_edit::Vec2 here = preview_edit::widget_to_canvas(view, wp);
+	if (m_drag.mode == DragMode::Band) {
+		m_drag.band_end = here;
+		set_band_overlay(true, m_drag.press_canvas, here);
+		return;
+	}
+	const preview_edit::Vec2 delta = here - m_drag.press_canvas;
 	const bool ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
 	const bool shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+
+	if (m_drag.mode == DragMode::Group) {
+		/* Snap only the grabbed item (its own group is not a snap target); every editable member follows by the same
+		 * delta, locked members stay. */
+		const preview_edit::Vec2 snapped = preview_edit::move_position(
+			m_drag.start, delta, canvas_size(), m_drag.others, m_drag.snap_canvas, ctrl);
+		m_drag.plan = multi_select::plan_group_move(m_drag.members, m_drag.selection, snapped - m_drag.start.pos);
+		bool written = false;
+		for (const preview_edit::Item &moved : m_drag.plan.moved)
+			written = write_item(m_drag.scene_uuid, moved) || written;
+		if (!written) {
+			/* Items, scene or canvas gone (or all locked meanwhile): end the drag, nothing to restore. */
+			m_drag = Drag{};
+			refresh_overlay();
+			return;
+		}
+		m_drag.changed = true;
+		std::vector<preview_edit::Item> shown = m_drag.members;
+		for (const preview_edit::Item &moved : m_drag.plan.moved)
+			for (preview_edit::Item &it : shown)
+				if (it.id == moved.id)
+					it = moved;
+		set_selected_overlay(shown);
+		return;
+	}
 
 	preview_edit::Item next = m_drag.start;
 	if (m_drag.mode == DragMode::Move)
@@ -924,7 +1117,7 @@ void CanvasPreview::mouseMoveEvent(QMouseEvent *event)
 		return;
 	}
 	m_drag.changed = true;
-	set_selected_overlay(&next);
+	set_selected_overlay({next});
 }
 
 void CanvasPreview::mouseReleaseEvent(QMouseEvent *event)
@@ -933,23 +1126,62 @@ void CanvasPreview::mouseReleaseEvent(QMouseEvent *event)
 		QWidget::mouseReleaseEvent(event);
 		return;
 	}
+	if (m_drag.mode == DragMode::Band)
+		m_drag.band_end = preview_edit::widget_to_canvas(current_view(), event_pos(event));
 	finish_drag(false);
 }
 
-/* restore: Escape, put the transform captured at press back. Otherwise keep it and push one undo step. */
+/* restore: Escape, put the transforms captured at press back (a band: just drop it). Otherwise keep the result and push
+ * ONE undo step for everything the drag changed (a band: select what it covers). */
 void CanvasPreview::finish_drag(bool restore)
 {
 	if (m_drag.mode == DragMode::None)
 		return;
 	const Drag drag = std::move(m_drag);
 	m_drag = Drag{};
+	if (drag.mode == DragMode::Band) {
+		set_band_overlay(false);
+		Snapshot snap;
+		const preview_edit::Vec2 end_px = preview_edit::canvas_to_widget(current_view(), drag.band_end);
+		const float min_px = kBandMinPx * static_cast<float>(devicePixelRatioF());
+		const bool dragged = std::fabs(end_px.x - drag.press_widget.x) >= min_px ||
+				     std::fabs(end_px.y - drag.press_widget.y) >= min_px;
+		/* A press without a real drag is a click on empty canvas: it already cleared the selection (a Ctrl click on
+		 * empty canvas changes nothing). in_rect matches by bounding box, so a tiny band must not select. */
+		if (!restore && dragged && take_snapshot(snap) && snap.scene_uuid == drag.scene_uuid) {
+			std::vector<int64_t> result = multi_select::in_rect(snap.items, drag.press_canvas, drag.band_end);
+			if (drag.additive) { // Ctrl band: every hit toggles, starting from the selection of the press
+				std::vector<int64_t> merged = drag.selection;
+				for (int64_t id : result)
+					merged = multi_select::toggle(merged, id);
+				result = std::move(merged);
+			}
+			m_selection.set_many(snap.scene_uuid, result, result.empty() ? 0 : result.back());
+		}
+		refresh_overlay();
+		return;
+	}
 	if (drag.changed) {
 		if (restore) {
-			write_item(drag.scene_uuid, drag.start);
-		} else if (drag.has_before) {
-			undo_stack::ItemState after;
-			if (read_transform(drag.scene_uuid, drag.id, after))
-				record_undo_step(m_history, m_canvas.uuid(), drag.scene_uuid, drag.before, after);
+			if (drag.mode == DragMode::Group) {
+				for (const preview_edit::Item &member : drag.members)
+					if (!member.locked)
+						write_item(drag.scene_uuid, member);
+			} else {
+				write_item(drag.scene_uuid, drag.start);
+			}
+		} else if (!drag.befores.empty()) {
+			std::vector<int64_t> ids;
+			for (const undo_stack::ItemState &b : drag.befores)
+				ids.push_back(b.id);
+			std::vector<undo_stack::ItemState> afters;
+			if (read_transforms(drag.scene_uuid, ids, afters)) {
+				if (drag.mode == DragMode::Group)
+					record_undo_step(m_history, m_canvas.uuid(), drag.scene_uuid, drag.plan, drag.befores, afters);
+				else
+					record_undo_step(m_history, m_canvas.uuid(), drag.scene_uuid, drag.befores.front(),
+							 afters.front());
+			}
 		}
 	}
 	refresh_overlay();
@@ -963,25 +1195,32 @@ void CanvasPreview::nudge_selected(int dx, int dy, bool shift)
 	Snapshot snap;
 	if (!take_snapshot(snap))
 		return;
-	const preview_edit::Item *sel = snap.find(m_selection.item_in(snap.scene_uuid));
-	const auto plan = sel ? lock_policy::plan_nudge(snap.items, {sel->id}, dx, dy, shift)
-			      : std::vector<preview_edit::Item>{};
+	const std::vector<preview_edit::Item> plan =
+		lock_policy::plan_nudge(snap.items, valid_selection(snap), dx, dy, shift);
 	if (plan.empty())
-		return; // locked (or gone): arrow keys do nothing
-	const preview_edit::Item next = plan.front();
-	/* One undo step per burst: the full transform is read before the first nudge's write, pushed after it. */
-	const int64_t id = sel->id;
-	const bool begins = preview_edit::nudge_begins_step(m_nudge_burst, snap.scene_uuid, id, m_clock.elapsed());
-	undo_stack::ItemState before;
-	const bool have_before = begins && read_transform(snap.scene_uuid, id, before);
-	if (!write_item(snap.scene_uuid, next)) {
+		return; // everything selected is locked (or gone): arrow keys do nothing
+	multi_select::GroupMove gm; // the editable members only: locked ones are never recorded
+	for (const preview_edit::Item &it : plan) {
+		gm.ids.push_back(it.id);
+		gm.moved.push_back(it);
+	}
+	/* One undo step per burst of the same group: the full transforms are read before the first nudge's write and
+	 * pushed after it. The burst key is the group (a changed editable set starts a new step). */
+	const bool begins =
+		preview_edit::nudge_begins_step(m_nudge_burst, snap.scene_uuid, nudge_group_key(gm.ids), m_clock.elapsed());
+	std::vector<undo_stack::ItemState> befores;
+	const bool have_before = begins && read_transforms(snap.scene_uuid, gm.ids, befores);
+	bool written = false;
+	for (const preview_edit::Item &moved : gm.moved)
+		written = write_item(snap.scene_uuid, moved) || written;
+	if (!written) {
 		preview_edit::end_nudge_burst(m_nudge_burst);
 		return;
 	}
 	if (begins) {
-		undo_stack::ItemState after;
-		const bool pushed = have_before && read_transform(snap.scene_uuid, id, after) &&
-				    record_undo_step(m_history, m_canvas.uuid(), snap.scene_uuid, before, after);
+		std::vector<undo_stack::ItemState> afters;
+		const bool pushed = have_before && read_transforms(snap.scene_uuid, gm.ids, afters) &&
+				    record_undo_step(m_history, m_canvas.uuid(), snap.scene_uuid, gm, befores, afters);
 		if (!pushed)
 			preview_edit::end_nudge_burst(m_nudge_burst); // no step: the next nudge must start one
 	}
@@ -1045,7 +1284,8 @@ void CanvasPreview::update_hover(const preview_edit::Vec2 &widget_px)
 	}
 	const preview_edit::View view = current_view();
 	const float dpr = static_cast<float>(devicePixelRatioF());
-	const preview_edit::Item *sel = snap.find(m_selection.item_in(snap.scene_uuid));
+	const std::vector<int64_t> selected = m_selection.ids_in(snap.scene_uuid);
+	const preview_edit::Item *sel = selected.size() == 1 ? snap.find(selected.front()) : nullptr; // handles: one item
 
 	preview_edit::Cursor cursor = preview_edit::Cursor::Arrow;
 	if (sel && lock_policy::can_edit(snap.items, sel->id) && sel->visible) {

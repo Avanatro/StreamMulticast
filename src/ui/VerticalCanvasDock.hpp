@@ -7,14 +7,17 @@ GPLv2 — see LICENSE for full text.
 
 #pragma once
 
+#include "../core/MultiSelect.hpp"
 #include "../core/UndoStack.hpp"
 
 #include <QtCore/QObject>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QWidget>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 class QCheckBox;
 class QComboBox;
@@ -34,10 +37,15 @@ class VerticalRecorder;
 class VerticalReplayBuffer;
 
 /**
- * The one selected scene item of the vertical dock (G2: single source of truth). The Sources list and
- * the preview both read and write it; neither keeps its own copy. Item ids are unique per scene only,
- * so the selection always carries the uuid of the scene the id belongs to. UI thread only; holds no
- * libobs reference. changed() fires only when the value really changes.
+ * The selection of the vertical dock (G2: single source of truth). The Sources list and the preview both read and
+ * write it; neither keeps its own copy. Item ids are unique per scene only, so the selection always carries the uuid
+ * of the scene the ids belong to. UI thread only; holds no libobs reference. changed() fires only when the value
+ * really changes.
+ *
+ * Multi-select: the ids are kept in selection order and the PRIMARY item is the last element (the one clicked last;
+ * after a toggle-off the new last element is primary). item_id() / item_in() return the primary, so the Sources list,
+ * the transform panel and the context menu keep working on one item. set() is the single-select entry used by the
+ * list; the multi-select writers are set_many() and toggle().
  */
 class VerticalSelection : public QObject {
 	Q_OBJECT
@@ -45,40 +53,87 @@ class VerticalSelection : public QObject {
 public:
 	explicit VerticalSelection(QObject *parent = nullptr) : QObject(parent) {}
 
+	/**
+	 * Single select: ids = {item_id}, primary = item_id. Setting the item that already is the primary is a no-op:
+	 * the Sources list mirrors the primary into set() on every refresh and must not collapse a multi-selection.
+	 * (The preview collapses with set_many(scene, {id}, id), which always applies.)
+	 */
 	void set(const std::string &scene_uuid, int64_t item_id)
 	{
 		if (item_id == 0 || scene_uuid.empty()) {
 			clear();
 			return;
 		}
-		if (scene_uuid == m_scene_uuid && item_id == m_item_id)
+		if (scene_uuid == m_scene_uuid && !m_ids.empty() && m_ids.back() == item_id)
 			return;
-		m_scene_uuid = scene_uuid;
-		m_item_id = item_id;
-		emit changed();
+		assign(scene_uuid, {item_id});
+	}
+	/** ids in order (duplicates and 0 dropped); `primary` moves to the end when it is listed. Empty = clear. */
+	void set_many(const std::string &scene_uuid, const std::vector<int64_t> &ids, int64_t primary)
+	{
+		std::vector<int64_t> next;
+		for (int64_t id : ids)
+			if (id != 0 && id != primary && std::find(next.begin(), next.end(), id) == next.end())
+				next.push_back(id);
+		if (primary != 0 && std::find(ids.begin(), ids.end(), primary) != ids.end())
+			next.push_back(primary);
+		if (next.empty() || scene_uuid.empty()) {
+			clear();
+			return;
+		}
+		assign(scene_uuid, std::move(next));
+	}
+	/** Ctrl+click: multi_select::toggle on the ids of `scene_uuid` (another scene starts from empty). */
+	void toggle(const std::string &scene_uuid, int64_t item_id)
+	{
+		if (item_id == 0 || scene_uuid.empty())
+			return;
+		const std::vector<int64_t> base = scene_uuid == m_scene_uuid ? m_ids : std::vector<int64_t>{};
+		const std::vector<int64_t> next = multi_select::toggle(base, item_id);
+		if (next.empty())
+			clear();
+		else
+			assign(scene_uuid, next);
 	}
 	void clear()
 	{
-		if (m_item_id == 0 && m_scene_uuid.empty())
+		if (m_ids.empty() && m_scene_uuid.empty())
 			return;
 		m_scene_uuid.clear();
-		m_item_id = 0;
+		m_ids.clear();
 		emit changed();
 	}
 	const std::string &scene_uuid() const { return m_scene_uuid; }
-	int64_t item_id() const { return m_item_id; }
-	/** The selected id if it belongs to scene_uuid, else 0. */
+	/** The primary id (last of ids()), 0 when nothing is selected. */
+	int64_t item_id() const { return m_ids.empty() ? 0 : m_ids.back(); }
+	/** The primary id if it belongs to scene_uuid, else 0. */
 	int64_t item_in(const std::string &scene_uuid) const
 	{
-		return !scene_uuid.empty() && scene_uuid == m_scene_uuid ? m_item_id : 0;
+		return !scene_uuid.empty() && scene_uuid == m_scene_uuid ? item_id() : 0;
+	}
+	/** Every selected id in selection order. */
+	const std::vector<int64_t> &ids() const { return m_ids; }
+	/** The selected ids if they belong to scene_uuid, else empty. */
+	std::vector<int64_t> ids_in(const std::string &scene_uuid) const
+	{
+		return !scene_uuid.empty() && scene_uuid == m_scene_uuid ? m_ids : std::vector<int64_t>{};
 	}
 
 signals:
 	void changed();
 
 private:
+	void assign(const std::string &scene_uuid, std::vector<int64_t> ids)
+	{
+		if (scene_uuid == m_scene_uuid && ids == m_ids)
+			return;
+		m_scene_uuid = scene_uuid;
+		m_ids = std::move(ids);
+		emit changed();
+	}
+
 	std::string m_scene_uuid;
-	int64_t m_item_id = 0;
+	std::vector<int64_t> m_ids; ///< selection order; the last one is the primary
 };
 
 /**

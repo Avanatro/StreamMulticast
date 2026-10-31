@@ -8,6 +8,7 @@ GPLv2 — see LICENSE for full text.
 #pragma once
 
 #include "../core/ItemActions.hpp"
+#include "../core/MultiSelect.hpp"
 #include "../core/PreviewEdit.hpp"
 #include "../core/SafeZone.hpp"
 #include "../core/UndoStack.hpp"
@@ -59,6 +60,16 @@ bool write_item_state(obs_sceneitem_t *item, const undo_stack::ItemState &state)
 bool record_undo_step(undo_stack::Stack &stack, const std::string &canvas_uuid, const std::string &scene_uuid,
 		      const undo_stack::ItemState &before, const undo_stack::ItemState &after);
 
+/**
+ * Records ONE undo step for a group edit (group drag, group nudge): syncs the stack to {canvas_uuid, scene_uuid}, then
+ * pushes multi_select::make_step(scene_uuid, gm, changed) where `changed` are the `befores` whose item really differs
+ * in `afters` (matched by id). Members that did not change, locked members (not in gm.ids) and ids missing from
+ * `afters` are not recorded; no changed member means no step. True when a step was pushed.
+ */
+bool record_undo_step(undo_stack::Stack &stack, const std::string &canvas_uuid, const std::string &scene_uuid,
+		      const multi_select::GroupMove &gm, const std::vector<undo_stack::ItemState> &befores,
+		      const std::vector<undo_stack::ItemState> &afters);
+
 enum class RestoreResult { NothingToUndo, Restored, ConsumedNothingWritten };
 
 /**
@@ -88,6 +99,13 @@ using PreviewSceneAccess =
  * first), drag moves (snapping; Ctrl = none) or resizes (corner keeps aspect, Shift = free), arrow keys
  * nudge 1 px (Shift 10), Escape cancels a drag, Delete does nothing. The selection lives in the dock's
  * VerticalSelection (shared with the Sources list); this widget keeps no copy of it.
+ *
+ * Multi-select: Ctrl+click toggles an item (locked ones too); a left drag that starts on empty canvas draws a
+ * rubber band and selects multi_select::in_rect on release (Ctrl held at the press = additive, toggle semantics per
+ * hit). A drag on a selected unlocked item moves every editable selected item by the grabbed item's snapped move
+ * (multi_select::plan_group_move; locked members stay) and pushes ONE undo step on release; arrow nudges move all
+ * editable selected items (lock_policy::plan_nudge), one step per burst. Handles exist only for exactly one selected
+ * item. The primary item is the last selected one (VerticalSelection).
  *
  * Undo (OBS's own undo stack only covers the main canvas): ONE undo_stack::Stack (depth kDepth) is owned by
  * VerticalCanvasDock and passed by reference to this widget, the TransformEditor and the VerticalItemList; there
@@ -188,27 +206,41 @@ private:
 		const preview_edit::Item *find(int64_t id) const;
 	};
 
-	enum class DragMode { None, Move, Resize };
+	enum class DragMode { None, Move, Resize, Group, Band };
 	struct Drag {
 		DragMode mode = DragMode::None;
 		std::string scene_uuid;
-		int64_t id = 0;
+		int64_t id = 0; ///< the grabbed item (Move, Resize, Group)
 		preview_edit::Item start;
 		preview_edit::Handle handle = preview_edit::Handle::None;
 		preview_edit::Vec2 press_canvas;
 		preview_edit::Vec2 handle_start; ///< canvas position of the grabbed handle at press
-		std::vector<preview_edit::Item> others;
+		std::vector<preview_edit::Item> others; ///< snap targets: everything not selected, plus the safe rect
 		float snap_canvas = 0;
 		bool changed = false;
-		undo_stack::ItemState before; ///< full state read from libobs at press (the undo snapshot)
-		bool has_before = false;
+		/** Full states read from libobs at press, one per editable dragged item (the undo snapshots). */
+		std::vector<undo_stack::ItemState> befores;
+		std::vector<int64_t> selection;             ///< the selection the drag belongs to (ids, selection order)
+		std::vector<preview_edit::Item> members;    ///< Group: start items of every selected item (locked too)
+		multi_select::GroupMove plan;               ///< Group: the last planned move (ids = editable members)
+		preview_edit::Vec2 press_widget;            ///< Band: press position (device px)
+		preview_edit::Vec2 band_end;                ///< Band: current corner (canvas px)
+		bool additive = false;                      ///< Band: Ctrl at press, hits toggle the selection of the press
+	};
+
+	/** One selected item's outline for the graphics thread. */
+	struct Outline {
+		Corners corners{};
+		bool locked = false;
 	};
 
 	/** What the graphics thread draws: geometry only, canvas px. */
 	struct Overlay {
-		bool selected = false;
-		bool selected_locked = false;
-		Corners selected_corners{};
+		std::vector<Outline> selected;
+		bool show_handles = false; ///< exactly one selected item, and it is editable
+		bool band = false;         ///< rubber band rectangle between band_a and band_b
+		preview_edit::Vec2 band_a;
+		preview_edit::Vec2 band_b;
 		bool hovered = false;
 		Corners hovered_corners{};
 		float dpr = 1.0f; ///< device px per logical px, so line/handle sizes match the hit radius
@@ -229,8 +261,15 @@ private:
 	void finish_drag(bool restore);
 	void nudge_selected(int dx, int dy, bool shift);
 	bool read_transform(const std::string &scene_uuid, int64_t id, undo_stack::ItemState &out) const;
+	/** Reads the states of `ids` in one scene access (order of ids; ids not found are skipped). False when none. */
+	bool read_transforms(const std::string &scene_uuid, const std::vector<int64_t> &ids,
+			     std::vector<undo_stack::ItemState> &out) const;
+	/** The shared selection restricted to items that exist in `snap` (a stale id is pruned from the store). */
+	std::vector<int64_t> valid_selection(const Snapshot &snap);
 	void update_hover(const preview_edit::Vec2 &widget_px);
-	void set_selected_overlay(const preview_edit::Item *item);
+	void set_selected_overlay(const std::vector<preview_edit::Item> &items);
+	void set_band_overlay(bool on, preview_edit::Vec2 a = {}, preview_edit::Vec2 b = {});
+	static void fill_selected(Overlay &ov, const std::vector<preview_edit::Item> &items);
 	void notify_edit();
 
 	OwnedCanvas &m_canvas;
