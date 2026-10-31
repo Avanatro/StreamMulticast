@@ -151,14 +151,20 @@ bool trim_to_canvas(Transform &t, layout::Size source, layout::Size canvas)
 	const float vis_h = static_cast<float>(source.h) - static_cast<float>(t.crop.top + t.crop.bottom);
 	const float right = t.pos.x + vis_w * t.scale.x;
 	const float bottom = t.pos.y + vis_h * t.scale.y;
-	auto px = [](float overflow, float scale) { return overflow > 0 ? static_cast<int>(overflow / scale) : 0; };
+	// Total for any float input: clamp to [0, axis size] before the cast (a huge or non-finite value would be UB).
+	auto px = [](float overflow, float scale, uint32_t axis) {
+		if (!(overflow > 0))
+			return 0;
+		const float limit = static_cast<float>(std::min<uint32_t>(axis, 0x40000000u));
+		return static_cast<int>(std::min(overflow / scale, limit));
+	};
 
 	const layout::Crop before = t.crop;
 	layout::Crop grown = before;
-	grown.left += px(-t.pos.x, t.scale.x);
-	grown.top += px(-t.pos.y, t.scale.y);
-	grown.right += px(right - static_cast<float>(canvas.w), t.scale.x);
-	grown.bottom += px(bottom - static_cast<float>(canvas.h), t.scale.y);
+	grown.left += px(-t.pos.x, t.scale.x, source.w);
+	grown.top += px(-t.pos.y, t.scale.y, source.h);
+	grown.right += px(right - static_cast<float>(canvas.w), t.scale.x, source.w);
+	grown.bottom += px(bottom - static_cast<float>(canvas.h), t.scale.y, source.h);
 	grown = layout::clamp_crop(grown, source);
 
 	t.pos.x += static_cast<float>(grown.left - before.left) * t.scale.x;

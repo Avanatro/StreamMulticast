@@ -254,6 +254,8 @@ SMULTI_TEST(item_actions_scene_layout_crop_trims_overflow)
 	EXPECT_EQ(r[0].t.crop.top, 0);
 	EXPECT_TRUE(near(r[0].t.pos.x, 0, 1.0f)); // within one source pixel of the canvas edge
 	EXPECT_TRUE(near(r[0].t.scale.x, 1.7778f, 0.001f));
+	const float right = r[0].t.pos.x + static_cast<float>(1920 - r[0].t.crop.left - r[0].t.crop.right) * r[0].t.scale.x;
+	EXPECT_TRUE(near(right, 1080, 1.0f)); // right edge lands on the canvas edge as well
 	EXPECT_TRUE(r[0].trimmed);
 }
 
@@ -313,9 +315,69 @@ SMULTI_TEST(item_actions_scene_layout_crop_grows_existing_crop)
 	it.t.pos = {100, 0}; // item starts 100 px in, visible width 1820
 	const auto r = item_actions::plan_scene_layout({it}, kMain, kVert, item_actions::SceneLayout::Crop);
 	EXPECT_TRUE(r[0].trimmed);
-	EXPECT_TRUE(r[0].t.crop.left > 100);
-	EXPECT_TRUE(r[0].t.crop.right > 0);
-	EXPECT_TRUE(r[0].t.pos.x >= -1.0f && r[0].t.pos.x <= 1.0f);
+	EXPECT_EQ(r[0].t.crop.left, 656); // 100 existing + 556 from the 988.9 px left overflow
+	EXPECT_EQ(r[0].t.crop.right, 656);
+	EXPECT_EQ(r[0].t.crop.top, 0);
+	EXPECT_EQ(r[0].t.crop.bottom, 0);
+	EXPECT_TRUE(near(r[0].t.pos.x, 0, 1.0f));
+	const float right = r[0].t.pos.x + static_cast<float>(1920 - r[0].t.crop.left - r[0].t.crop.right) * r[0].t.scale.x;
+	EXPECT_TRUE(near(right, 1080, 1.0f));
+}
+
+SMULTI_TEST(item_actions_scene_layout_crop_trims_vertical_overflow)
+{
+	// Portrait main composition into a landscape canvas: the VERTICAL axis overflows.
+	auto it = full_screen_item();
+	it.source = {1080, 1920};
+	const layout::Size portrait{1080, 1920};
+	const layout::Size landscape{1920, 1080};
+	const auto r = item_actions::plan_scene_layout({it}, portrait, landscape, item_actions::SceneLayout::Crop);
+	EXPECT_TRUE(r[0].trimmed);
+	EXPECT_EQ(r[0].t.crop.top, 656);
+	EXPECT_EQ(r[0].t.crop.bottom, 656);
+	EXPECT_EQ(r[0].t.crop.left, 0);
+	EXPECT_EQ(r[0].t.crop.right, 0);
+	EXPECT_TRUE(near(r[0].t.pos.y, 0, 1.0f));
+	EXPECT_TRUE(near(r[0].t.pos.x, 0));
+	const float bottom = r[0].t.pos.y + static_cast<float>(1920 - r[0].t.crop.top - r[0].t.crop.bottom) * r[0].t.scale.y;
+	EXPECT_TRUE(near(bottom, 1080, 1.0f));
+}
+
+SMULTI_TEST(item_actions_scene_layout_crop_skips_flipped)
+{
+	auto it = full_screen_item();
+	it.t.scale = {-1, 1}; // mirrored: a negative scale is never trimmed
+	const auto r = item_actions::plan_scene_layout({it}, kMain, kVert, item_actions::SceneLayout::Crop);
+	EXPECT_TRUE(!r[0].trimmed);
+	EXPECT_EQ(r[0].t.crop.left, 0);
+	EXPECT_EQ(r[0].t.crop.right, 0);
+	EXPECT_TRUE(near(r[0].t.scale.x, -1.7778f, 0.001f)); // placed like Fill
+	EXPECT_TRUE(near(r[0].t.scale.y, 1.7778f, 0.001f));
+}
+
+SMULTI_TEST(item_actions_scene_layout_crop_item_outside_canvas_keeps_a_pixel)
+{
+	for (float x : {5000.0f, -5000.0f}) {
+		auto it = full_screen_item();
+		it.t.pos = {x, 0};
+		const auto r = item_actions::plan_scene_layout({it}, kMain, kVert, item_actions::SceneLayout::Crop);
+		EXPECT_TRUE(r[0].trimmed);
+		EXPECT_TRUE(r[0].t.crop.left + r[0].t.crop.right <= 1919); // at least one source px stays
+		EXPECT_TRUE(r[0].t.crop.left >= 0 && r[0].t.crop.right >= 0);
+	}
+}
+
+SMULTI_TEST(item_actions_scene_layout_crop_extreme_position_is_total)
+{
+	for (float x : {1e10f, -1e10f, 1e30f, -1e30f}) {
+		auto it = full_screen_item();
+		it.t.pos = {x, x};
+		const auto r = item_actions::plan_scene_layout({it}, kMain, kVert, item_actions::SceneLayout::Crop);
+		EXPECT_TRUE(r[0].t.crop.left >= 0 && r[0].t.crop.right >= 0);
+		EXPECT_TRUE(r[0].t.crop.top >= 0 && r[0].t.crop.bottom >= 0);
+		EXPECT_TRUE(r[0].t.crop.left + r[0].t.crop.right <= 1919);
+		EXPECT_TRUE(r[0].t.crop.top + r[0].t.crop.bottom <= 1079);
+	}
 }
 
 SMULTI_TEST(item_actions_scene_layout_zero_canvas_identity)
