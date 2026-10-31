@@ -457,7 +457,7 @@ preview_edit::Item read_preview_item(obs_sceneitem_t *item)
 	return out;
 }
 
-item_actions::Transform read_item_transform(obs_sceneitem_t *item)
+undo_stack::ItemState read_item_state(obs_sceneitem_t *item)
 {
 	obs_transform_info info = {};
 	obs_sceneitem_get_info2(item, &info);
@@ -475,7 +475,7 @@ item_actions::Transform read_item_transform(obs_sceneitem_t *item)
 	t.bounds = {info.bounds.x, info.bounds.y};
 	t.bounds_alignment = info.bounds_alignment;
 	t.crop = {crop.left, crop.top, crop.right, crop.bottom};
-	return t;
+	return {obs_sceneitem_get_id(item), t, static_cast<int>(info.bounds_type)};
 }
 
 namespace {
@@ -487,9 +487,11 @@ item_actions::BoundsType bounds_class(obs_bounds_type raw)
 					       : item_actions::BoundsType::ScaleInner;
 }
 
-bool same_transform(const item_actions::Transform &a, const item_actions::Transform &b)
+bool same_state(const undo_stack::ItemState &sa, const undo_stack::ItemState &sb)
 {
-	return a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.rot == b.rot && a.scale.x == b.scale.x &&
+	const item_actions::Transform &a = sa.t;
+	const item_actions::Transform &b = sb.t;
+	return sa.raw_bounds_type == sb.raw_bounds_type && a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.rot == b.rot && a.scale.x == b.scale.x &&
 	       a.scale.y == b.scale.y && a.alignment == b.alignment && a.bounds_type == b.bounds_type &&
 	       a.bounds.x == b.bounds.x && a.bounds.y == b.bounds.y && a.bounds_alignment == b.bounds_alignment &&
 	       a.crop.left == b.crop.left && a.crop.top == b.crop.top && a.crop.right == b.crop.right &&
@@ -498,8 +500,9 @@ bool same_transform(const item_actions::Transform &a, const item_actions::Transf
 
 } // namespace
 
-bool write_item_transform(obs_sceneitem_t *item, const item_actions::Transform &t)
+bool write_item_state(obs_sceneitem_t *item, const undo_stack::ItemState &state)
 {
+	const item_actions::Transform &t = state.t;
 	/* Same lock gate as the preview, the panel and the menus. */
 	if (!lock_policy::may_write(obs_sceneitem_locked(item)))
 		return false;
@@ -509,7 +512,9 @@ bool write_item_transform(obs_sceneitem_t *item, const item_actions::Transform &
 	info.rot = t.rot;
 	vec2_set(&info.scale, t.scale.x, t.scale.y);
 	info.alignment = t.alignment;
-	if (bounds_class(info.bounds_type) != t.bounds_type)
+	if (state.raw_bounds_type >= 0)
+		info.bounds_type = static_cast<obs_bounds_type>(state.raw_bounds_type); // verbatim: stretch, width, ...
+	else if (bounds_class(info.bounds_type) != t.bounds_type)
 		info.bounds_type = t.bounds_type == item_actions::BoundsType::None         ? OBS_BOUNDS_NONE
 				   : t.bounds_type == item_actions::BoundsType::ScaleOuter ? OBS_BOUNDS_SCALE_OUTER
 											   : OBS_BOUNDS_SCALE_INNER;
@@ -529,12 +534,12 @@ bool write_item_transform(obs_sceneitem_t *item, const item_actions::Transform &
 }
 
 bool record_undo_step(undo_stack::Stack &stack, const std::string &canvas_uuid, const std::string &scene_uuid,
-		      int64_t item_id, const item_actions::Transform &before, const item_actions::Transform &after)
+		      const undo_stack::ItemState &before, const undo_stack::ItemState &after)
 {
-	if (item_id == 0 || same_transform(before, after))
+	if (before.id == 0 || same_state(before, after))
 		return false;
 	stack.sync({canvas_uuid, scene_uuid}); // before every push: a new scene/canvas starts an empty history
-	stack.push({scene_uuid, {{item_id, before}}});
+	stack.push({scene_uuid, {before}});
 	return true;
 }
 
@@ -600,13 +605,13 @@ RestoreResult restore_last_step(undo_stack::Stack &stack, const std::string &can
 		obs_scene_enum_items(scene, find_by_id, &f);
 		if (!f.found)
 			continue;
-		written = write_item_transform(f.found, st.t) || written;
+		written = write_item_state(f.found, st) || written;
 		obs_sceneitem_release(f.found);
 	}
 	return written ? RestoreResult::Restored : RestoreResult::ConsumedNothingWritten;
 }
 
-bool CanvasPreview::read_transform(const std::string &scene_uuid, int64_t id, item_actions::Transform &out) const
+bool CanvasPreview::read_transform(const std::string &scene_uuid, int64_t id, undo_stack::ItemState &out) const
 {
 	if (!editing_allowed() || id == 0)
 		return false;
@@ -619,7 +624,7 @@ bool CanvasPreview::read_transform(const std::string &scene_uuid, int64_t id, it
 		obs_scene_enum_items(scene, find_by_id, &f);
 		if (!f.found)
 			return;
-		out = read_item_transform(f.found);
+		out = read_item_state(f.found);
 		read = true;
 		obs_sceneitem_release(f.found);
 	});
@@ -942,9 +947,9 @@ void CanvasPreview::finish_drag(bool restore)
 		if (restore) {
 			write_item(drag.scene_uuid, drag.start);
 		} else if (drag.has_before) {
-			item_actions::Transform after;
+			undo_stack::ItemState after;
 			if (read_transform(drag.scene_uuid, drag.id, after))
-				record_undo_step(m_history, m_canvas.uuid(), drag.scene_uuid, drag.id, drag.before, after);
+				record_undo_step(m_history, m_canvas.uuid(), drag.scene_uuid, drag.before, after);
 		}
 	}
 	refresh_overlay();
@@ -967,16 +972,16 @@ void CanvasPreview::nudge_selected(int dx, int dy, bool shift)
 	/* One undo step per burst: the full transform is read before the first nudge's write, pushed after it. */
 	const int64_t id = sel->id;
 	const bool begins = preview_edit::nudge_begins_step(m_nudge_burst, snap.scene_uuid, id, m_clock.elapsed());
-	item_actions::Transform before;
+	undo_stack::ItemState before;
 	const bool have_before = begins && read_transform(snap.scene_uuid, id, before);
 	if (!write_item(snap.scene_uuid, next)) {
 		preview_edit::end_nudge_burst(m_nudge_burst);
 		return;
 	}
 	if (begins) {
-		item_actions::Transform after;
+		undo_stack::ItemState after;
 		const bool pushed = have_before && read_transform(snap.scene_uuid, id, after) &&
-				    record_undo_step(m_history, m_canvas.uuid(), snap.scene_uuid, id, before, after);
+				    record_undo_step(m_history, m_canvas.uuid(), snap.scene_uuid, before, after);
 		if (!pushed)
 			preview_edit::end_nudge_burst(m_nudge_burst); // no step: the next nudge must start one
 	}

@@ -126,8 +126,8 @@ private:
 	VerticalRecorder &m_recorder;
 	bool m_shut_down = false; ///< shutdown_preview() ran: no more refreshes
 	/** The one undo history of the vertical editor (G2), passed by reference to the preview, the Sources list and
-	 * the transform panel. Declared before the child widgets that hold the reference; they never touch it in their
-	 * destructors. */
+	 * the transform panel. Dies before the child widgets (deleted in ~QObject), so no child destructor may use it
+	 * (today safe: ~CanvasPreview only destroys the display, and shutdown_preview() zeroed the drag first). */
 	undo_stack::Stack m_history;
 	VerticalSelection *m_selection = nullptr; ///< child; re-parented last so it is deleted after the widgets
 	QPushButton *m_record = nullptr;

@@ -30,6 +30,7 @@ inline constexpr size_t kDepth = 50;
 struct ItemState {
 	int64_t id = 0;
 	item_actions::Transform t;
+	int raw_bounds_type = -1; ///< raw obs_bounds_type of the item when captured (restored verbatim); -1 = not captured
 };
 
 /** One undoable edit: the states of every item it touched, before the edit. */

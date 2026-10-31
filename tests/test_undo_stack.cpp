@@ -155,3 +155,13 @@ SMULTI_TEST(undo_stack_restore_skips_missing_item)
 	EXPECT_EQ(r[0].id, int64_t(1));
 	EXPECT_TRUE(undo_stack::plan_restore(s, {}).empty());
 }
+
+SMULTI_TEST(undo_stack_restore_keeps_raw_bounds_type)
+{
+	undo_stack::Step s = step_of("scene-1", 1, 10);
+	EXPECT_EQ(s.before[0].raw_bounds_type, -1); // default: not captured
+	s.before[0].raw_bounds_type = 3;
+	const auto r = undo_stack::plan_restore(s, {item_of(1, false)});
+	EXPECT_EQ(r.size(), size_t(1));
+	EXPECT_EQ(r[0].raw_bounds_type, 3);
+}

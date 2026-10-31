@@ -1281,13 +1281,13 @@ void VerticalItemList::apply_transform(ItemAction action, std::string scene_uuid
 {
 	const layout::Size canvas = owned_canvas_size(m_canvas);
 	bool locked = false;
-	item_actions::Transform before, after; // undo snapshot: the full transform around the write
+	undo_stack::ItemState before, after; // undo snapshot: the full state around the write
 	const bool ok = with_item(scene_uuid, id, [&](obs_sceneitem_t *item) {
 		if (!lock_policy::may_write(obs_sceneitem_locked(item))) {
 			locked = true;
 			return;
 		}
-		before = read_item_transform(item);
+		before = read_item_state(item);
 		const preview_edit::Item model = read_preview_item(item);
 		obs_transform_info info = {};
 		obs_sceneitem_get_info2(item, &info);
@@ -1321,7 +1321,7 @@ void VerticalItemList::apply_transform(ItemAction action, std::string scene_uuid
 		obs_sceneitem_set_info2(item, &info);
 		obs_sceneitem_set_crop(item, &crop);
 		obs_sceneitem_defer_update_end(item);
-		after = read_item_transform(item);
+		after = read_item_state(item);
 	});
 	if (!ok)
 		set_status(tr("The item no longer exists or the active scene changed."));
@@ -1332,7 +1332,7 @@ void VerticalItemList::apply_transform(ItemAction action, std::string scene_uuid
 	reload_editor(true);
 	notify_change();
 	if (ok && !locked) {
-		record_undo_step(m_history, m_canvas.uuid(), scene_uuid, id, before, after); // scene_uuid was the active scene
+		record_undo_step(m_history, m_canvas.uuid(), scene_uuid, before, after); // scene_uuid was the active scene
 		request_autosave("item transform");
 	}
 }

@@ -7,7 +7,7 @@ GPLv2 — see LICENSE for full text.
 
 #include "TransformEditor.hpp"
 
-#include "CanvasPreview.hpp" // read_item_transform, record_undo_step
+#include "CanvasPreview.hpp" // read_item_state, record_undo_step
 #include "../core/LayoutMath.hpp"
 #include "../core/LockPolicy.hpp"
 #include "../core/OwnedCanvasPolicy.hpp"
@@ -253,7 +253,7 @@ void TransformEditor::apply_preset(bool fill)
 	if (m_shutdown.load() || m_item_id == 0)
 		return;
 	QString error;
-	item_actions::Transform before, after; // undo snapshot: the full transform around the write
+	undo_stack::ItemState before, after; // undo snapshot: the full state around the write
 	const bool ok = m_access(m_scene_uuid, m_item_id, [&](obs_sceneitem_t *item) {
 		const layout::Size src = source_size(item);
 		if (src.w == 0 || src.h == 0) {
@@ -262,18 +262,18 @@ void TransformEditor::apply_preset(bool fill)
 		}
 		layout::ItemTransform t = fill ? layout::fill(src, canvas_size()) : layout::fit(src, canvas_size());
 		t.crop = layout::clamp_crop(t.crop, src); // fill rounding can overshoot by < 1 px
-		before = read_item_transform(item);
+		before = read_item_state(item);
 		if (!write_transform(item, t, true))
 			error = tr(lock_policy::kLockedReason);
 		else
-			after = read_item_transform(item);
+			after = read_item_state(item);
 	});
 	if (!ok)
 		error = tr("The item no longer exists or the active scene changed.");
 	reload(true);
 	set_status(error);
 	if (ok && error.isEmpty()) {
-		record_undo_step(m_history, m_canvas.uuid(), m_scene_uuid, m_item_id, before, after);
+		record_undo_step(m_history, m_canvas.uuid(), m_scene_uuid, before, after);
 		request_autosave("transform preset");
 	}
 }
@@ -301,25 +301,25 @@ void TransformEditor::on_apply()
 	t.crop = {m_crop_l->value(), m_crop_t->value(), m_crop_r->value(), m_crop_b->value()};
 
 	QString error;
-	item_actions::Transform before, after; // undo snapshot: the full transform around the write
+	undo_stack::ItemState before, after; // undo snapshot: the full state around the write
 	const bool ok = m_access(m_scene_uuid, m_item_id, [&](obs_sceneitem_t *item) {
 		const layout::Size src = source_size(item);
 		if (src.w != 0 && src.h != 0)
 			t.crop = layout::clamp_crop(t.crop, src);
 		else
 			t.crop = {}; // unknown source size: do not crop blindly
-		before = read_item_transform(item);
+		before = read_item_state(item);
 		if (!write_transform(item, t, false))
 			error = tr(lock_policy::kLockedReason);
 		else
-			after = read_item_transform(item);
+			after = read_item_state(item);
 	});
 	if (!ok)
 		error = tr("The item no longer exists or the active scene changed.");
 	reload(true); // shows the clamped crop
 	set_status(error);
 	if (ok && error.isEmpty()) {
-		record_undo_step(m_history, m_canvas.uuid(), m_scene_uuid, m_item_id, before, after);
+		record_undo_step(m_history, m_canvas.uuid(), m_scene_uuid, before, after);
 		request_autosave("transform apply");
 	}
 }

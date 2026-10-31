@@ -39,28 +39,31 @@ class VerticalSelection;
 /** Reads a scene item into the pure editor model (UI thread, item must be held by the caller). */
 preview_edit::Item read_preview_item(obs_sceneitem_t *item);
 
-/** Full transform of a scene item (position, rotation, scale, alignment, bounds, crop). UI thread, item held by the caller. */
-item_actions::Transform read_item_transform(obs_sceneitem_t *item);
+/**
+ * Undo snapshot of a scene item: id, full transform (position, rotation, scale, alignment, bounds, crop) and the RAW
+ * obs_bounds_type (the Transform can only name none/inner/outer). UI thread, item held by the caller.
+ */
+undo_stack::ItemState read_item_state(obs_sceneitem_t *item);
 
 /**
- * Writes a full transform in one deferred update, behind lock_policy::may_write (false = locked, nothing written).
- * Bounds types libobs has but item_actions::Transform cannot name (stretch, width, ...) keep their raw type while
- * the item stays in the same bounded/unbounded class; crop_to_bounds is kept. UI thread, item held by the caller.
+ * Writes a snapshot in one deferred update, behind lock_policy::may_write (false = locked, nothing written). The raw
+ * bounds type is restored verbatim (stretch, width, height, max stay what they were); crop_to_bounds is kept.
+ * UI thread, item held by the caller.
  */
-bool write_item_transform(obs_sceneitem_t *item, const item_actions::Transform &t);
+bool write_item_state(obs_sceneitem_t *item, const undo_stack::ItemState &state);
 
 /**
  * Records one undo step for an edit of one item: syncs the stack to {canvas_uuid, scene_uuid}, then pushes `before`
- * unless `after` is the same transform (an edit that changed nothing is no step). True when a step was pushed.
+ * unless `after` is the same state (an edit that changed nothing is no step). True when a step was pushed.
  */
 bool record_undo_step(undo_stack::Stack &stack, const std::string &canvas_uuid, const std::string &scene_uuid,
-		      int64_t item_id, const item_actions::Transform &before, const item_actions::Transform &after);
+		      const undo_stack::ItemState &before, const undo_stack::ItemState &after);
 
 enum class RestoreResult { NothingToUndo, Restored, ConsumedNothingWritten };
 
 /**
  * Pops the newest step of `stack` (after syncing it to {canvas_uuid, scene_uuid}) and writes
- * undo_stack::plan_restore(step, current items of `scene`) through write_item_transform. An empty plan consumes the
+ * undo_stack::plan_restore(step, current items of `scene`) through write_item_state. An empty plan consumes the
  * step. `scene` must be the owned canvas' active scene with uuid `scene_uuid`, held by the caller. UI thread.
  */
 RestoreResult restore_last_step(undo_stack::Stack &stack, const std::string &canvas_uuid, obs_scene_t *scene,
@@ -94,7 +97,7 @@ using PreviewSceneAccess =
  * every push and every pop (record_undo_step / restore_last_step), so a scene, collection or canvas change drops
  * the history; a step is pushed only when the transform really changed. Ctrl+Z pops in the dock
  * (VerticalCanvasDock::undo_last): the step goes through undo_stack::plan_restore against the current items and is
- * written by the lock-aware write_item_transform, never straight from the step. The key reaches the dock through
+ * written by the lock-aware write_item_state, never straight from the step. The key reaches the dock through
  * this widget's key handler (it claims Ctrl+Z via ShortcutOverride, so the dock's QShortcut cannot fire for the
  * same press) or, while another dock child has focus, through that QShortcut (WidgetWithChildrenShortcut). clear()
  * runs in shutdown() and in the dock's collection/canvas teardown.
@@ -197,7 +200,7 @@ private:
 		std::vector<preview_edit::Item> others;
 		float snap_canvas = 0;
 		bool changed = false;
-		item_actions::Transform before; ///< full transform read from libobs at press (the undo snapshot)
+		undo_stack::ItemState before; ///< full state read from libobs at press (the undo snapshot)
 		bool has_before = false;
 	};
 
@@ -225,7 +228,7 @@ private:
 	preview_edit::Vec2 event_pos(const QMouseEvent *event) const; ///< device px, like the display
 	void finish_drag(bool restore);
 	void nudge_selected(int dx, int dy, bool shift);
-	bool read_transform(const std::string &scene_uuid, int64_t id, item_actions::Transform &out) const;
+	bool read_transform(const std::string &scene_uuid, int64_t id, undo_stack::ItemState &out) const;
 	void update_hover(const preview_edit::Vec2 &widget_px);
 	void set_selected_overlay(const preview_edit::Item *item);
 	void notify_edit();

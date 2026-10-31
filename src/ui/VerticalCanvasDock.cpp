@@ -123,7 +123,7 @@ VerticalCanvasDock::VerticalCanvasDock(OwnedCanvas &canvas, VerticalRecorder &re
 			m_items->show_item_menu(pos, id, scene_uuid);
 	});
 	m_preview->set_edit_listener([this]() {
-		request_autosave("preview edit"); // once per finished drag / nudge / undo, never per mouse move
+		request_autosave("preview edit"); // once per finished drag / nudge, never per mouse move
 		if (m_items)
 			m_items->reload_editor(true);
 	});
@@ -155,10 +155,10 @@ VerticalCanvasDock::VerticalCanvasDock(OwnedCanvas &canvas, VerticalRecorder &re
 			[self]() {
 				if (!self || self->m_shut_down)
 					return;
-					if (self->m_scenes)
-						self->m_scenes->refresh();
-					if (self->m_items)
-						self->m_items->refresh();
+				if (self->m_scenes)
+					self->m_scenes->refresh();
+				if (self->m_items)
+					self->m_items->refresh();
 				self->sync_history(); // a scene switch drops the history now, not at the next push
 			},
 			Qt::QueuedConnection);
