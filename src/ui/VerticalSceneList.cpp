@@ -240,7 +240,8 @@ void VerticalSceneList::on_add()
 		return;
 	}
 
-	const std::string name = item_actions::unique_name(kNewSceneBase, [&](const std::string &n) { return canvas_has_name(canvas, n); });
+	const std::string name = item_actions::unique_name(
+		kNewSceneBase, [&](const std::string &n) { return canvas_has_name(canvas, n); });
 	obs_scene_t *scene = obs_canvas_scene_create(canvas, name.c_str());
 	const bool created = scene != nullptr;
 	if (scene) {

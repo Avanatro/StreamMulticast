@@ -126,7 +126,7 @@ SMULTI_TEST(item_actions_unique_name_predicate_form)
 	auto taken = [&](const std::string &n) { return std::find(existing.begin(), existing.end(), n) != existing.end(); };
 	EXPECT_EQ(item_actions::unique_name("Scene", taken), std::string("Scene 3"));
 	EXPECT_EQ(item_actions::unique_name("Free", taken), std::string("Free"));
-	// Cap: everything taken -> the "new" fallback of the canvas helper.
+	// Cap: everything taken -> the "new" fallback after the 9999 cap.
 	auto all = [](const std::string &) { return true; };
 	EXPECT_EQ(item_actions::unique_name("X", all), std::string("X new"));
 	EXPECT_EQ(item_actions::unique_name("X", all, " (", ")"), std::string("X (new)"));
