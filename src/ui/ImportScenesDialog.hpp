@@ -25,7 +25,8 @@ struct ImportSelection {
 	std::string scene_name;
 	/** Name wanted for the copy; empty = the source scene name. Taken names get " (2)", " (3)" ... either way. */
 	std::string target_name;
-	/** Explicit opt-in to read a scene of the MAIN canvas (create-from-main). The import only reads the source canvas. */
+	/** The main canvas is a valid source ONLY with this explicit opt-in (create-from-main); the import only reads it.
+	 *  The import dialog never sets it and never lists the main canvas. */
 	bool allow_main_source = false;
 };
 
@@ -71,6 +72,8 @@ private:
  * original is added by reference (obs_scene_add, sources shared) with its item data copied the way
  * libobs duplicate_item_data does; the items get the owned canvas size as scale_ref. No scene is ever
  * created in, or moved out of, a foreign canvas. All references are taken and released inside this call.
+ * The owned canvas is refused as a source; the main canvas is refused unless sel.allow_main_source is set.
+ * Item transforms are converted with the owned canvas size (copy_item), so they are NOT main-canvas coordinates.
  */
 ImportOutcome import_scene(OwnedCanvas &owned, const ImportSelection &sel);
 

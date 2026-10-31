@@ -81,9 +81,15 @@ item_actions::BoundsType to_bounds_type(obs_bounds_type t)
 	}
 }
 
+/* Coordinate source (why the layout input is the MAIN scene, not the copy): import_scene's copy_item already converts
+ * the saved relative values with relative_to_absolute(rel, vertical_w, vertical_h), so the copy's offsets and scales are
+ * main-relative values multiplied by about h_vert / h_main (nested scenes are not rescaled). plan_scene_layout expects
+ * true main-canvas coordinates and applies the main->vertical scale itself; feeding it the copy would scale twice.
+ * get_info2 of the main scene's items gives the true main coordinates. The main scene is only read. */
 struct LayoutRead {
-	std::vector<item_actions::SceneItemTransform> items;
-	std::unordered_map<int64_t, obs_bounds_type> raw_bounds; ///< the plan keeps the bounds type: write the raw one
+	std::vector<item_actions::SceneItemTransform> items; ///< enumeration order of the main scene
+	std::vector<obs_bounds_type> raw_bounds;             ///< same index; the plan keeps the type: write the raw one
+	std::vector<obs_source_t *> sources;                 ///< same index, no refs (owned by the items)
 };
 
 /** Reads one top-level item as it is (groups / nested scenes are single items, never entered). */
@@ -110,38 +116,31 @@ bool read_layout_item(obs_scene_t *, obs_sceneitem_t *item, void *param)
 	if (src)
 		it.source = {obs_source_get_base_width(src), obs_source_get_base_height(src)};
 	out->items.push_back(it);
-	out->raw_bounds[it.id] = info.bounds_type;
+	out->raw_bounds.push_back(info.bounds_type);
+	out->sources.push_back(src);
 	return true;
 }
 
-struct LayoutWrite {
-	std::unordered_map<int64_t, const item_actions::ScenePlacement *> by_id;
-	const std::unordered_map<int64_t, obs_bounds_type> *raw_bounds = nullptr;
-	size_t written = 0;
-	size_t locked = 0;
-};
+/** Item refs of the copy in enumeration order (the import added them in the main scene's order). */
+bool collect_copy_item(obs_scene_t *, obs_sceneitem_t *item, void *param)
+{
+	obs_sceneitem_addref(item);
+	static_cast<std::vector<obs_sceneitem_t *> *>(param)->push_back(item);
+	return true;
+}
 
 /** Same write as VerticalItemList::apply_transform (one deferred set_info2 + set_crop), behind the lock gate. */
-bool write_layout_item(obs_scene_t *, obs_sceneitem_t *item, void *param)
+bool write_layout_item(obs_sceneitem_t *item, const item_actions::Transform &t, obs_bounds_type raw_bounds)
 {
-	auto *w = static_cast<LayoutWrite *>(param);
-	const auto found = w->by_id.find(obs_sceneitem_get_id(item));
-	if (found == w->by_id.end())
-		return true;
-	if (!lock_policy::may_write(obs_sceneitem_locked(item))) {
-		++w->locked;
-		return true;
-	}
-	const item_actions::Transform &t = found->second->t;
+	if (!lock_policy::may_write(obs_sceneitem_locked(item)))
+		return false;
 	obs_transform_info info = {};
 	obs_sceneitem_get_info2(item, &info); // keeps crop_to_bounds
 	vec2_set(&info.pos, t.pos.x, t.pos.y);
 	info.rot = t.rot;
 	vec2_set(&info.scale, t.scale.x, t.scale.y);
 	info.alignment = t.alignment;
-	const auto raw = w->raw_bounds->find(found->first);
-	if (raw != w->raw_bounds->end())
-		info.bounds_type = raw->second;
+	info.bounds_type = raw_bounds;
 	vec2_set(&info.bounds, t.bounds.x, t.bounds.y);
 	info.bounds_alignment = t.bounds_alignment;
 	obs_sceneitem_crop crop = {};
@@ -154,46 +153,69 @@ bool write_layout_item(obs_scene_t *, obs_sceneitem_t *item, void *param)
 	obs_sceneitem_set_info2(item, &info);
 	obs_sceneitem_set_crop(item, &crop);
 	obs_sceneitem_defer_update_end(item);
-	++w->written;
 	return true;
 }
 
 struct LayoutResult {
 	bool ok = false;
+	bool mismatch = false; ///< item count or sources of main scene and copy differ: nothing was laid out
 	size_t written = 0;
 	size_t locked = 0;
 	size_t trimmed = 0;
 };
 
-/** Lays out the freshly imported scene `scene_name` of the owned canvas once (Fill / Crop are not idempotent). */
-LayoutResult lay_out_new_scene(obs_canvas_t *dst, const std::string &scene_name, item_actions::SceneLayout mode)
+/**
+ * Lays out the freshly imported scene `copy_name` of the owned canvas once (Fill / Crop are not idempotent), from the
+ * transforms of the main scene it was copied from, matched by index. Any count or source mismatch lays out nothing.
+ */
+LayoutResult lay_out_new_scene(obs_canvas_t *dst, const std::string &copy_name, const std::string &main_uuid,
+			       const std::string &main_scene, item_actions::SceneLayout mode)
 {
 	LayoutResult res;
 	obs_video_info main_ovi = {};
 	obs_video_info vert_ovi = {};
 	if (!obs_get_video_info(&main_ovi) || !obs_canvas_get_video_info(dst, &vert_ovi))
 		return res;
-	obs_scene_t *scene = obs_canvas_get_scene_by_name(dst, scene_name.c_str()); // owned canvas only
-	if (!scene)
-		return res;
 
 	LayoutRead read;
-	obs_scene_enum_items(scene, read_layout_item, &read);
-	const std::vector<item_actions::ScenePlacement> plan = item_actions::plan_scene_layout(
-		read.items, {main_ovi.base_width, main_ovi.base_height}, {vert_ovi.base_width, vert_ovi.base_height}, mode);
+	obs_canvas_t *main_canvas = acquire_canvas(main_uuid);
+	obs_scene_t *main = main_canvas ? obs_canvas_get_scene_by_name(main_canvas, main_scene.c_str()) : nullptr;
+	if (main)
+		obs_scene_enum_items(main, read_layout_item, &read); // read-only
+	obs_scene_t *copy = obs_canvas_get_scene_by_name(dst, copy_name.c_str());   // owned canvas only
+	std::vector<obs_sceneitem_t *> copy_items;
+	if (copy)
+		obs_scene_enum_items(copy, collect_copy_item, &copy_items);
 
-	LayoutWrite write;
-	write.raw_bounds = &read.raw_bounds;
-	for (const item_actions::ScenePlacement &p : plan) {
-		write.by_id[p.id] = &p;
-		if (p.trimmed)
-			++res.trimmed;
+	if (main && copy) {
+		res.ok = true;
+		bool same = copy_items.size() == read.items.size();
+		for (size_t i = 0; same && i < copy_items.size(); ++i)
+			same = obs_sceneitem_get_source(copy_items[i]) == read.sources[i];
+		if (!same) {
+			res.mismatch = true;
+		} else {
+			const std::vector<item_actions::ScenePlacement> plan = item_actions::plan_scene_layout(
+				read.items, {main_ovi.base_width, main_ovi.base_height},
+				{vert_ovi.base_width, vert_ovi.base_height}, mode);
+			for (size_t i = 0; i < plan.size() && i < copy_items.size(); ++i) {
+				if (write_layout_item(copy_items[i], plan[i].t, read.raw_bounds[i]))
+					++res.written;
+				else
+					++res.locked;
+				if (plan[i].trimmed)
+					++res.trimmed;
+			}
+		}
 	}
-	obs_scene_enum_items(scene, write_layout_item, &write);
-	obs_scene_release(scene);
-	res.ok = true;
-	res.written = write.written;
-	res.locked = write.locked;
+	for (obs_sceneitem_t *item : copy_items)
+		obs_sceneitem_release(item);
+	if (copy)
+		obs_scene_release(copy);
+	if (main)
+		obs_scene_release(main);
+	if (main_canvas)
+		obs_canvas_release(main_canvas);
 	return res;
 }
 
@@ -693,10 +715,16 @@ void VerticalSceneList::on_create_from_main()
 	} else {
 		LayoutResult laid;
 		if (obs_canvas_t *dst = m_canvas.get_ref()) {
-			laid = lay_out_new_scene(dst, r.final_name, mode);
+			laid = lay_out_new_scene(dst, r.final_name, main_uuid, main_scene, mode);
 			obs_canvas_release(dst);
 		}
-		if (laid.ok) {
+		if (laid.ok && laid.mismatch) {
+			obs_log(LOG_WARNING, "create-from-main: \"%s\" -> \"%s\": item list differs from the main scene, not laid out",
+				main_scene.c_str(), r.final_name.c_str());
+			status = tr("Created \"%1\" as imported: its items differ from the main scene (some could not be "
+				    "copied), so the layout was skipped.")
+					 .arg(QString::fromStdString(r.final_name));
+		} else if (laid.ok) {
 			obs_log(LOG_INFO, "create-from-main: \"%s\" -> \"%s\": %zu item(s) laid out, %zu locked, %zu trimmed",
 				main_scene.c_str(), r.final_name.c_str(), laid.written, laid.locked, laid.trimmed);
 			status = tr("Created \"%1\".").arg(QString::fromStdString(r.final_name));

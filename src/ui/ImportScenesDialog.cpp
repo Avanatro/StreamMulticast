@@ -344,7 +344,8 @@ ImportOutcome import_scene(OwnedCanvas &owned, const ImportSelection &sel)
 
 	do {
 		/* Never import from the owned canvas; never from the main canvas unless the caller opted in explicitly
-		 * (create-from-main). The source canvas is only read in both cases (INV-6 check below). */
+		 * (create-from-main). The guard exists because the import path before af10c42 wrote to the source
+		 * canvas (scene duplicate + move); it now only reads it, checked by the INV-6 comparison below. */
 		const bool is_main = (obs_canvas_get_flags(src) & static_cast<uint32_t>(MAIN)) != 0;
 		if (src == dst || sel.canvas_uuid == dst_uuid || (is_main && !sel.allow_main_source)) {
 			result = failed(out, "This canvas cannot be an import source.");
