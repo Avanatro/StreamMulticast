@@ -45,6 +45,23 @@ struct SceneLinkSettings {
 std::optional<std::string> resolve_linked_scene(const std::string &main_scene, const SceneLinkSettings &settings,
 						const std::vector<std::string> &vertical_scenes);
 
+/** Why a main scene has no usable vertical partner. */
+enum class LinkGap { None, AutoMiss, MissingTarget };
+
+struct LinkGapRow {
+	std::string main_scene;
+	LinkGap gap = LinkGap::None;
+};
+
+/**
+ * One row per main scene, in input order. Derived on demand, never stored.
+ * Link disabled -> None; explicit "" (keep) -> None; explicit entry naming an existing vertical scene -> None;
+ * explicit entry naming a missing scene -> MissingTarget (even when the default rule would still find a
+ * partner: the choice is stale); no entry -> AutoMiss when resolve_linked_scene finds nothing, else None.
+ */
+std::vector<LinkGapRow> find_link_gaps(const std::vector<std::string> &main_scenes, const SceneLinkSettings &settings,
+				       const std::vector<std::string> &vertical_scenes);
+
 /**
  * SCENE_CHANGED (end of the main transition, or a cut) catch-up: switch only when there is a linked
  * target and the vertical canvas is not already on it. `active_or_destination` is the active vertical

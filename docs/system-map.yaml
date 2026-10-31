@@ -291,6 +291,51 @@ nodes:
             result: passed
             run: "ctest --test-dir build_tests -C Release -R scene_link_, local run 2026-10-19; 11/11 passed (TASK-31)"
             checked_at: 2026-10-19
+      - id: scene-link.gaps
+        behavior: "find_link_gaps(main scenes, settings, vertical scenes) returns one row per main scene in input order: link off -> None; explicit empty -> None; explicit entry naming an existing vertical scene -> None; explicit entry naming a missing scene -> MissingTarget even when the default rule would find a partner; no entry -> AutoMiss exactly when resolve_linked_scene returns keep, else None. Gaps are derived, never stored."
+        verification:
+          - kind: automated
+            reference: tests/test_scene_link.cpp
+            check: scene_link_gap_auto_hit_not_flagged
+            result: passed
+            run: "ctest --test-dir build_tests -C Release -R scene_link_gap, local run 2026-10-31; failed to compile before find_link_gaps existed, 7/7 passed after; full ctest 221/221 (TASK-8)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_scene_link.cpp
+            check: scene_link_gap_auto_miss_flagged
+            result: passed
+            run: "ctest --test-dir build_tests -C Release -R scene_link_gap, local run 2026-10-31; failed to compile before find_link_gaps existed, 7/7 passed after; full ctest 221/221 (TASK-8)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_scene_link.cpp
+            check: scene_link_gap_explicit_keep_not_flagged
+            result: passed
+            run: "ctest --test-dir build_tests -C Release -R scene_link_gap, local run 2026-10-31; failed to compile before find_link_gaps existed, 7/7 passed after; full ctest 221/221 (TASK-8)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_scene_link.cpp
+            check: scene_link_gap_missing_target_flagged
+            result: passed
+            run: "ctest --test-dir build_tests -C Release -R scene_link_gap, local run 2026-10-31; failed to compile before find_link_gaps existed, 7/7 passed after; full ctest 221/221 (TASK-8)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_scene_link.cpp
+            check: scene_link_gap_missing_target_with_auto_partner_still_flagged
+            result: passed
+            run: "ctest --test-dir build_tests -C Release -R scene_link_gap, local run 2026-10-31; failed to compile before find_link_gaps existed, 7/7 passed after; full ctest 221/221 (TASK-8)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_scene_link.cpp
+            check: scene_link_gap_explicit_existing_target_not_flagged
+            result: passed
+            run: "ctest --test-dir build_tests -C Release -R scene_link_gap, local run 2026-10-31; failed to compile before find_link_gaps existed, 7/7 passed after; full ctest 221/221 (TASK-8)"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_scene_link.cpp
+            check: scene_link_gap_disabled_flags_nothing
+            result: passed
+            run: "ctest --test-dir build_tests -C Release -R scene_link_gap, local run 2026-10-31; failed to compile before find_link_gaps existed, 7/7 passed after; full ctest 221/221 (TASK-8)"
+            checked_at: 2026-10-31
     status: building
   - id: vertical-transition
     lane: core
@@ -1065,6 +1110,12 @@ nodes:
         verification:
           - kind: manual
             reference: "OBS runtime check: switching the main scene switches the vertical preview; mapping a main scene to another V scene or (keep current) in the Links tab changes the behaviour; renaming a scene keeps its mapping (not run in this session; plugin target compiled with cmake --build build_tests --target streammulticast, TASK-23)"
+            result: pending
+      - id: ui-vertical-dock.link-gap-flag
+        behavior: "On the Links tab every main scene row that find_link_gaps flags (no vertical partner in auto mode, or an explicit target that no longer exists) shows a warning icon with the tooltip 'No vertical scene: this main scene keeps the current vertical scene.' or 'Linked scene is missing.', and a label above the table reads 'N main scenes without a vertical scene' (hidden at 0). It is recomputed from the saved links on refresh, on the Follow checkbox toggle and after each row choice, without rebuilding the combos. Only compiled locally (plugin target built), not run in OBS."
+        verification:
+          - kind: manual
+            reference: "OBS runtime check: a main scene without V partner shows the warning icon, tooltip and a count above the table; picking a vertical scene or (keep current) clears the flag at once; deleting a linked vertical scene flags the row as missing (not run in this session; plugin target compiled, TASK-8)"
             result: pending
       - id: ui-vertical-dock.record-vertical
         behavior: "Below the preview a checkable 'Record vertical' button toggles VerticalRecorder (checked plus the theme class text-danger while recording, disabled 'Stopping vertical recording...' while stopping, refusal reason as tooltip); a 'Record' tab holds 'Record vertical together with main recording' (default on), the folder (line edit plus Browse..., empty = default) and the resolved target or refusal reason. No colours are hard-coded. The recorder calls back on the UI thread through a QPointer-guarded listener. Only compiled locally, not run in OBS."

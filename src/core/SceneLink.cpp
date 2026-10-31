@@ -45,6 +45,27 @@ std::optional<std::string> resolve_linked_scene(const std::string &main_scene, c
 	return std::nullopt;
 }
 
+std::vector<LinkGapRow> find_link_gaps(const std::vector<std::string> &main_scenes, const SceneLinkSettings &settings,
+				       const std::vector<std::string> &vertical_scenes)
+{
+	std::vector<LinkGapRow> rows;
+	rows.reserve(main_scenes.size());
+	for (const std::string &main : main_scenes) {
+		LinkGapRow row{main, LinkGap::None};
+		if (settings.enabled) {
+			const auto it = settings.explicit_map.find(main);
+			if (it != settings.explicit_map.end()) {
+				if (!it->second.empty() && !contains(vertical_scenes, it->second))
+					row.gap = LinkGap::MissingTarget;
+			} else if (!resolve_linked_scene(main, settings, vertical_scenes)) {
+				row.gap = LinkGap::AutoMiss;
+			}
+		}
+		rows.push_back(std::move(row));
+	}
+	return rows;
+}
+
 bool scene_changed_needs_catch_up(const std::optional<std::string> &target, const std::string &active_or_destination)
 {
 	return target.has_value() && *target != active_or_destination;

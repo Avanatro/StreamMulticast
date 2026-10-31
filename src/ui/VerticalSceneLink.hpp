@@ -46,6 +46,9 @@ public:
 	/** Rebuild the table from the main scene list, the vertical scenes and the saved links. UI thread only. */
 	void refresh();
 
+	/** Re-derive the gap markers and the count from the saved links; leaves the table widgets alone. UI thread only. */
+	void update_link_gaps();
+
 	/** Never touch libobs again (OBS exit, module unload). Idempotent. */
 	void shutdown();
 
@@ -65,6 +68,7 @@ private:
 	QComboBox *m_transition = nullptr;
 	QLineEdit *m_stinger_path = nullptr;
 	QLabel *m_stinger_for = nullptr; ///< which 16:9 stinger the chosen vertical file belongs to
+	QLabel *m_gap_count = nullptr; ///< "N main scenes without a vertical scene", hidden at 0
 	QTableWidget *m_table = nullptr;
 	QLabel *m_status = nullptr;
 	bool m_refreshing = false;

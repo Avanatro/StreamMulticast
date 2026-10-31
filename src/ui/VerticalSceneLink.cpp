@@ -26,6 +26,7 @@ GPLv2 — see LICENSE for full text.
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QPushButton>
+#include <QtWidgets/QStyle>
 #include <QtWidgets/QTableWidget>
 #include <QtWidgets/QVBoxLayout>
 
@@ -163,6 +164,11 @@ VerticalSceneLink::VerticalSceneLink(OwnedCanvas &canvas, QWidget *parent) : QWi
 	m_stinger_for->setWordWrap(true);
 	form->addRow(QString(), m_stinger_for);
 	layout->addLayout(form);
+
+	m_gap_count = new QLabel(this);
+	m_gap_count->setWordWrap(true);
+	m_gap_count->setVisible(false);
+	layout->addWidget(m_gap_count);
 
 	m_table = new QTableWidget(0, 2, this);
 	m_table->setHorizontalHeaderLabels({tr("Main scene"), tr("Vertical scene")});
@@ -312,6 +318,52 @@ void VerticalSceneLink::refresh()
 	m_status->setText(have_canvas ? QString() : tr("The vertical canvas is not available yet."));
 	m_status->setVisible(!have_canvas);
 	m_refreshing = false;
+	update_link_gaps();
+}
+
+void VerticalSceneLink::update_link_gaps()
+{
+	if (m_shutdown.load())
+		return;
+	std::vector<std::string> mains;
+	mains.reserve(static_cast<size_t>(m_table->rowCount()));
+	for (int r = 0; r < m_table->rowCount(); ++r) {
+		const QTableWidgetItem *item = m_table->item(r, 0);
+		mains.push_back(item ? item->text().toStdString() : std::string());
+	}
+	std::vector<std::string> verticals;
+	obs_canvas_t *canvas = m_canvas.get_ref();
+	if (canvas) {
+		verticals = canvas_scene_names(canvas);
+		obs_canvas_release(canvas);
+	}
+	const std::vector<LinkGapRow> gaps = find_link_gaps(mains, m_canvas.link_settings(), verticals);
+
+	const QIcon warning = style()->standardIcon(QStyle::SP_MessageBoxWarning);
+	int flagged = 0;
+	for (int r = 0; r < m_table->rowCount() && r < static_cast<int>(gaps.size()); ++r) {
+		QTableWidgetItem *item = m_table->item(r, 0);
+		if (!item)
+			continue;
+		switch (gaps[static_cast<size_t>(r)].gap) {
+		case LinkGap::AutoMiss:
+			item->setIcon(warning);
+			item->setToolTip(tr("No vertical scene: this main scene keeps the current vertical scene."));
+			++flagged;
+			break;
+		case LinkGap::MissingTarget:
+			item->setIcon(warning);
+			item->setToolTip(tr("Linked scene is missing."));
+			++flagged;
+			break;
+		default:
+			item->setIcon(QIcon());
+			item->setToolTip(QString());
+			break;
+		}
+	}
+	m_gap_count->setText(tr("%1 main scenes without a vertical scene").arg(flagged));
+	m_gap_count->setVisible(flagged > 0);
 }
 
 void VerticalSceneLink::on_follow_toggled(bool checked)
@@ -326,6 +378,7 @@ void VerticalSceneLink::on_follow_toggled(bool checked)
 		if (QWidget *w = m_table->cellWidget(r, 1))
 			w->setEnabled(checked);
 	}
+	update_link_gaps();
 	m_canvas.follow_program_scene(); // takes effect now, not only at the next scene change
 }
 
@@ -391,6 +444,7 @@ void VerticalSceneLink::on_choice_changed(const QString &main_scene, int kind, c
 	}
 	m_canvas.set_link_settings(settings);
 	request_autosave("scene link");
+	update_link_gaps();
 	/* Only the row of the current program scene can change what is on screen; editing another row
 	 * must not undo a manual "Set active". */
 	if (key == program_scene_name())

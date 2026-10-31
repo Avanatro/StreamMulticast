@@ -129,3 +129,74 @@ SMULTI_TEST(scene_link_catch_up_skips_started_transition)
 	EXPECT_EQ(smulti::scene_changed_needs_catch_up(std::string("V Gaming"), ""), true);
 	EXPECT_EQ(smulti::scene_changed_needs_catch_up(std::nullopt, "V Gaming"), false);
 }
+
+// ---- link gaps (main scenes without a usable vertical partner) ----
+
+using smulti::LinkGap;
+
+SMULTI_TEST(scene_link_gap_auto_hit_not_flagged)
+{
+	SceneLinkSettings s;
+	const auto rows = smulti::find_link_gaps({"Game"}, s, {"V Game"});
+	EXPECT_EQ(rows.size(), static_cast<size_t>(1));
+	EXPECT_EQ(rows[0].main_scene, "Game");
+	EXPECT_TRUE(rows[0].gap == LinkGap::None);
+}
+
+SMULTI_TEST(scene_link_gap_auto_miss_flagged)
+{
+	SceneLinkSettings s;
+	const auto rows = smulti::find_link_gaps({"Game", "Chat"}, s, {"V Game"});
+	EXPECT_EQ(rows.size(), static_cast<size_t>(2));
+	EXPECT_EQ(rows[0].main_scene, "Game"); // input order kept
+	EXPECT_TRUE(rows[0].gap == LinkGap::None);
+	EXPECT_EQ(rows[1].main_scene, "Chat");
+	EXPECT_TRUE(rows[1].gap == LinkGap::AutoMiss);
+}
+
+SMULTI_TEST(scene_link_gap_explicit_keep_not_flagged)
+{
+	SceneLinkSettings s;
+	s.explicit_map["Chat"] = "";
+	const auto rows = smulti::find_link_gaps({"Chat"}, s, {});
+	EXPECT_EQ(rows.size(), static_cast<size_t>(1));
+	EXPECT_TRUE(rows[0].gap == LinkGap::None);
+}
+
+SMULTI_TEST(scene_link_gap_missing_target_flagged)
+{
+	SceneLinkSettings s;
+	s.explicit_map["Game"] = "V Old";
+	const auto rows = smulti::find_link_gaps({"Game"}, s, {"V Other"});
+	EXPECT_EQ(rows.size(), static_cast<size_t>(1));
+	EXPECT_TRUE(rows[0].gap == LinkGap::MissingTarget);
+}
+
+SMULTI_TEST(scene_link_gap_missing_target_with_auto_partner_still_flagged)
+{
+	SceneLinkSettings s;
+	s.explicit_map["Game"] = "V Old";
+	const auto rows = smulti::find_link_gaps({"Game"}, s, {"V Game"}); // default rule would find "V Game"
+	EXPECT_EQ(rows.size(), static_cast<size_t>(1));
+	EXPECT_TRUE(rows[0].gap == LinkGap::MissingTarget);
+}
+
+SMULTI_TEST(scene_link_gap_explicit_existing_target_not_flagged)
+{
+	SceneLinkSettings s;
+	s.explicit_map["Game"] = "V BRB";
+	const auto rows = smulti::find_link_gaps({"Game"}, s, {"V BRB"});
+	EXPECT_EQ(rows.size(), static_cast<size_t>(1));
+	EXPECT_TRUE(rows[0].gap == LinkGap::None);
+}
+
+SMULTI_TEST(scene_link_gap_disabled_flags_nothing)
+{
+	SceneLinkSettings s;
+	s.enabled = false;
+	s.explicit_map["Game"] = "V Old";
+	const auto rows = smulti::find_link_gaps({"Game", "Chat"}, s, {});
+	EXPECT_EQ(rows.size(), static_cast<size_t>(2));
+	EXPECT_TRUE(rows[0].gap == LinkGap::None);
+	EXPECT_TRUE(rows[1].gap == LinkGap::None);
+}
