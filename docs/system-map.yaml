@@ -2459,3 +2459,149 @@ nodes:
             run: "ctest -C Release -R multi_select on the BUILD_TESTING=ON Release tests build"
             checked_at: 2026-10-31
     status: building
+  - id: bitrate-yield
+    lane: core
+    goal: "Pure yield-first bitrate policy: a flagged endpoint lowers its own target bitrate before the main output suffers and recovers afterwards. The configured video_bitrate_kbps stays the source of truth; the session bitrate is never persisted."
+    owns: [bitrate.yield-policy]
+    needs: [endpoint-model]
+    code:
+      - src/core/BitrateYield.hpp
+      - src/core/BitrateYield.cpp
+      - tests/test_bitrate_yield.cpp
+    works_when:
+      - id: bitrate-yield.keeps-target
+        behavior: "OBS-free, no clock inside (now_ms is a parameter). With no congestion on_sample keeps the configured bitrate; a default State (current_kbps 0) starts at the configured value; a configured value lowered mid-session applies at once and an unusable configured value (<= 0) returns 0."
+        verification:
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_no_congestion_keeps_target
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_default_state_initialises_to_configured
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_configured_change_clamps_current
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: bitrate-yield.lowers-on-congestion
+        behavior: "congestion = max(main, own); after 2 consecutive samples >= 0.10 the bitrate drops by configured/5 (3000 -> 2400), also when only the main output is congested, and a single congested sample or a broken streak changes nothing. Steps are at least 2000 ms apart."
+        verification:
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_congestion_lowers_after_two_samples
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_main_congestion_triggers_endpoint
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_single_congested_sample_does_not_lower
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_step_interval_respected
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: bitrate-yield.floor
+        behavior: "The bitrate never drops below floor_kbps = min(configured, max(500, configured/2)): 3000 -> 1500, 800 -> 500, 400 -> 400, 0 -> 0."
+        verification:
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_never_below_floor
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_floor_edge_cases
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: bitrate-yield.recovers
+        behavior: "After 10 s of continuous congestion < 0.02 the bitrate rises by configured/10 every 4 s up to exactly the configured value; congestion returning restarts the 10 s clear timer; reset() restores the configured bitrate and clears the counters."
+        verification:
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_restores_after_recovery
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_recovery_timer_resets_when_congestion_returns
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_reset_restores_configured
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: bitrate-yield.hysteresis
+        behavior: "Boundaries are exact: 0.10 counts as congested, 0.02 does not count as clear. A sample in the band [0.02, 0.10) neither lowers nor recovers and restarts both the congested streak and the clear timer."
+        verification:
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_exact_thresholds
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_hysteresis_band_holds
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_band_sample_restarts_recovery_timer
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: bitrate-yield.active-flags
+        behavior: "active(ep) = yield_first && !dynamic_bitrate: libobs DBR owns the bitrate when dynamic_bitrate is on. An endpoint with both flags set (a config on disk may have both) reads as inactive and is never normalised; old configs (both off) are inactive."
+        verification:
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_yield_inactive_when_dynamic_bitrate_on
+            result: passed
+            run: "ctest -C Release -R bitrate_yield on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+      - id: bitrate-yield.capability-note
+        behavior: "capability_note returns the missing-OBS_ENCODER_CAP_DYN_BITRATE warning when the encoder lacks the cap and dynamic bitrate or yield first is on (it outranks the conflict note), the dynamic-and-yield conflict note when the cap exists and both are on, and an empty string otherwise."
+        verification:
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_capability_note_warns_without_cap
+            result: passed
+            run: "ctest -C Release -R bitrate_capability on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_capability_note_empty_with_cap
+            result: passed
+            run: "ctest -C Release -R bitrate_capability on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+          - kind: automated
+            reference: tests/test_bitrate_yield.cpp
+            check: bitrate_capability_note_dynamic_and_yield_conflict
+            result: passed
+            run: "ctest -C Release -R bitrate_capability on the BUILD_TESTING=ON Release tests build"
+            checked_at: 2026-10-31
+    status: building
