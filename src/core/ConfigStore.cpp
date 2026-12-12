@@ -85,10 +85,19 @@ bool ConfigStore::load()
 		return false;
 	}
 
+	/* A missing file is the normal first start, not a failure: one INFO line, no warning. */
+	std::error_code exists_ec;
+	if (!std::filesystem::exists(m_config_path, exists_ec) && !exists_ec) {
+		obs_log(LOG_INFO, "ConfigStore: no config.json yet — first start, empty config");
+		m_endpoints.clear();
+		return false;
+	}
+
 	std::vector<Endpoint> loaded;
 	bool needs_write_back = false;
 	if (!read_from_disk(m_config_path, loaded, needs_write_back)) {
-		obs_log(LOG_INFO, "ConfigStore: config.json not found or corrupt — starting fresh");
+		obs_log(LOG_WARNING, "ConfigStore: config.json (%s) is unreadable or corrupt — starting with an empty config",
+		        m_config_path.c_str());
 		m_endpoints.clear();
 		return false;
 	}

@@ -68,6 +68,13 @@ std::string normalize_server_url(const std::string &url)
 	return scheme + authority + path;
 }
 
+void normalize_endpoint_fields(Endpoint &ep)
+{
+	ep.name = trim(ep.name);
+	ep.server_url = trim(ep.server_url);
+	ep.stream_key = trim(ep.stream_key);
+}
+
 bool is_duplicate_target(const StreamTarget &a, const StreamTarget &b)
 {
 	const std::string key_a = trim(a.stream_key);

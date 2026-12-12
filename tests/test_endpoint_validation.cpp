@@ -156,3 +156,51 @@ SMULTI_TEST(rtmp_and_rtmps_stay_distinct)
 	StreamTarget b{"rtmps://h/app", "k"};
 	EXPECT_TRUE(!smulti::is_duplicate_target(a, b));
 }
+
+/* ---- normalize_endpoint_fields ---- */
+
+SMULTI_TEST(normalize_fields_trims_name)
+{
+	Endpoint ep = make("  t-lo ", "rtmp://h/app", "k");
+	smulti::normalize_endpoint_fields(ep);
+	EXPECT_EQ(ep.name, "t-lo");
+}
+
+SMULTI_TEST(normalize_fields_trims_stream_key_with_trailing_newline)
+{
+	Endpoint ep = make("n", "rtmp://h/app", "abc \n");
+	smulti::normalize_endpoint_fields(ep);
+	EXPECT_EQ(ep.stream_key, "abc");
+}
+
+SMULTI_TEST(normalize_fields_trims_server_url)
+{
+	Endpoint ep = make("n", "\t rtmp://h/app \r\n", "k");
+	smulti::normalize_endpoint_fields(ep);
+	EXPECT_EQ(ep.server_url, "rtmp://h/app");
+}
+
+SMULTI_TEST(normalize_fields_keeps_inner_spaces)
+{
+	Endpoint ep = make(" My Stream ", "rtmp://h/app", "a b");
+	smulti::normalize_endpoint_fields(ep);
+	EXPECT_EQ(ep.name, "My Stream");
+	EXPECT_EQ(ep.stream_key, "a b");
+}
+
+SMULTI_TEST(normalize_fields_all_space_name_becomes_empty)
+{
+	Endpoint ep = make("   \t ", "rtmp://h/app", "k");
+	smulti::normalize_endpoint_fields(ep);
+	EXPECT_TRUE(ep.name.empty());
+}
+
+SMULTI_TEST(normalize_fields_leaves_other_fields_alone)
+{
+	Endpoint ep = make("n", "rtmp://h/app", "k");
+	ep.video_bitrate_kbps = 4321;
+	const std::string id = ep.id;
+	smulti::normalize_endpoint_fields(ep);
+	EXPECT_EQ(ep.id, id);
+	EXPECT_EQ(ep.video_bitrate_kbps, 4321);
+}

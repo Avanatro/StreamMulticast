@@ -528,28 +528,31 @@ void EndpointDialog::on_test_connection()
 
 void EndpointDialog::on_save()
 {
-	if (m_name_edit->text().trimmed().isEmpty()) {
+	/* Trim first: validation, the duplicate check and the stored value all see the same text
+	 * (a key pasted with a trailing newline would otherwise be saved as typed). */
+	Endpoint candidate = collect_from_form();
+	normalize_endpoint_fields(candidate);
+
+	if (candidate.name.empty()) {
 		QMessageBox::warning(this, tr("Validation"), tr("Please enter a name for this endpoint."));
 		return;
 	}
 #ifdef SMULTI_STREAMLABS_TIKTOK
 	/* Server URL and key are fetched at go-live: nothing to validate or compare here. */
 	if (streamlabs_selected()) {
-		m_result = collect_from_form();
+		m_result = candidate;
 		accept();
 		return;
 	}
 #endif
-	if (m_server_edit->text().trimmed().isEmpty()) {
+	if (candidate.server_url.empty()) {
 		QMessageBox::warning(this, tr("Validation"), tr("Please enter a server URL."));
 		return;
 	}
-	if (m_key_edit->text().trimmed().isEmpty()) {
+	if (candidate.stream_key.empty()) {
 		QMessageBox::warning(this, tr("Validation"), tr("Please enter a stream key."));
 		return;
 	}
-
-	Endpoint candidate = collect_from_form();
 
 	/* Warn about a duplicate target (same server + key as another enabled
 	 * endpoint or the OBS main stream). The user may still save. The stream

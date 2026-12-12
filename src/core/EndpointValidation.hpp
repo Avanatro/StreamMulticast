@@ -33,6 +33,13 @@ struct StreamTarget {
 std::string normalize_server_url(const std::string &url);
 
 /**
+ * Trim leading/trailing whitespace of the user-typed text fields (`name`, `server_url`,
+ * `stream_key`). Inner whitespace is kept. A pasted key with a trailing newline or a name
+ * with a leading space would otherwise be stored as typed and fail at the ingest.
+ */
+void normalize_endpoint_fields(Endpoint &ep);
+
+/**
  * Two targets are duplicates when the normalized server URLs are equal AND
  * the (trimmed) stream keys are equal and non-empty.
  */

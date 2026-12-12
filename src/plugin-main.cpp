@@ -436,9 +436,9 @@ bool obs_module_load()
 
 	/* 2. Boot config store — loads endpoints from disk */
 	g_config_store = std::make_unique<smulti::ConfigStore>();
-	if (!g_config_store->load()) {
-		obs_log(LOG_WARNING, "ConfigStore load failed — starting with empty config");
-	}
+	/* load() logs its own outcome (first start = INFO, corrupt file = WARNING); false just
+	 * means "start with an empty config", so there is nothing to add here. */
+	(void)g_config_store->load();
 
 	/* 3. Boot endpoint registry — populates from config store */
 	g_registry = std::make_unique<smulti::EndpointRegistry>(*g_config_store, *g_reaper);

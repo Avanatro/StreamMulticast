@@ -47,9 +47,10 @@ public:
 	/**
 	 * Load configuration from disk. A config of an older schema is migrated and
 	 * written back immediately (atomically), so the migration runs only once.
-	 * Returns true on success, false if the file doesn't exist (first run)
-	 * or is corrupt (resets to empty).  Always safe to call from main thread
-	 * before the save thread is started.
+	 * Returns true on success, false if the file doesn't exist (first run, logged
+	 * as INFO) or is unreadable/corrupt (logged as WARNING); both start with an
+	 * empty config. load() logs the reason itself, callers must not log it again.
+	 * Always safe to call from main thread before the save thread is started.
 	 */
 	bool load();
 
