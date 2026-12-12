@@ -7,6 +7,9 @@ GPLv2 — see LICENSE for full text.
 
 #include "LinkedStart.hpp"
 
+#include <algorithm>
+#include <utility>
+
 namespace smulti {
 
 std::vector<Endpoint> select_linked_for_start(const std::vector<Endpoint> &all)
@@ -19,16 +22,40 @@ std::vector<Endpoint> select_linked_for_start(const std::vector<Endpoint> &all)
 	return out;
 }
 
-LinkedStartPlan plan_linked_start(const std::vector<Endpoint> &all, const std::optional<StreamTarget> &main_target)
+LinkedStartPlan plan_linked_start(const std::vector<Endpoint> &all, const std::optional<StreamTarget> &main_target,
+				  const std::vector<std::string> &active_ids)
 {
+	const auto is_active = [&](const Endpoint &ep) {
+		return std::find(active_ids.begin(), active_ids.end(), ep.id) != active_ids.end();
+	};
+
 	LinkedStartPlan plan;
+
+	/* Targets that are taken: running endpoints that keep streaming, then every endpoint accepted
+	 * for start below (the first one wins). The main service is passed to find_duplicate separately. */
+	std::vector<Endpoint> claimed;
+	for (const auto &ep : all) {
+		if (!is_active(ep))
+			continue;
+		if (main_target && is_duplicate_target(StreamTarget{ep.server_url, ep.stream_key}, *main_target)) {
+			plan.to_stop.push_back(ep); // the main stream wins; it no longer claims anything
+			continue;
+		}
+		Endpoint running = ep;
+		running.enabled = true; // find_duplicate ignores disabled endpoints, a running one still owns its target
+		claimed.push_back(std::move(running));
+	}
+
 	for (const auto &ep : select_linked_for_start(all)) {
-		/* Compare against the endpoints already accepted (first one wins) and the main service. */
-		DuplicateResult dup = find_duplicate(ep, plan.to_start, main_target);
-		if (dup.kind != DuplicateKind::None)
+		if (is_active(ep))
+			continue; // already running (kept above) or being stopped: never started a second time
+		DuplicateResult dup = find_duplicate(ep, claimed, main_target);
+		if (dup.kind != DuplicateKind::None) {
 			plan.skipped_duplicates.push_back({ep.name, dup.kind});
-		else
+		} else {
 			plan.to_start.push_back(ep);
+			claimed.push_back(ep);
+		}
 	}
 	return plan;
 }

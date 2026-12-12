@@ -364,10 +364,24 @@ static void on_frontend_event(enum obs_frontend_event event, void * /*private_da
 		refresh_vertical_scenes(); // clears the list: the canvas is gone until the next ensure()
 	} else if (event == OBS_FRONTEND_EVENT_STREAMING_STARTED) {
 		obs_log(LOG_INFO, "OBS main stream started — triggering linked endpoints");
-		/* Skip endpoints that would stream to the same server+key as the main
-		 * stream or as an earlier endpoint. Log the endpoint name only,
-		 * never the stream key. */
-		auto plan = smulti::plan_linked_start(g_registry->all(), smulti::read_main_service_target());
+		/* Endpoints that already run (started by hand before the main stream, or reconnecting) own
+		 * their target: they are not started again, a linked endpoint with the same target is
+		 * skipped, and one that equals the main target is stopped so the main stream wins. Log the
+		 * endpoint name only, never the stream key. */
+		const auto all = g_registry->all();
+		std::vector<std::string> active_ids;
+		for (const auto &ep : all) {
+			auto ctrl = g_registry->controller_for(ep.id);
+			if (ctrl && ctrl->is_active())
+				active_ids.push_back(ep.id);
+		}
+		auto plan = smulti::plan_linked_start(all, smulti::read_main_service_target(), active_ids);
+		for (const auto &ep : plan.to_stop) {
+			obs_log(LOG_WARNING, "stopping endpoint '%s': same server and key as the OBS main stream",
+				ep.name.c_str());
+			if (auto ctrl = g_registry->controller_for(ep.id))
+				ctrl->stop();
+		}
 		for (const auto &skipped : plan.skipped_duplicates) {
 			obs_log(LOG_WARNING, "Skipping endpoint '%s': same server and key as %s",
 				skipped.name.c_str(),
@@ -376,7 +390,7 @@ static void on_frontend_event(enum obs_frontend_event event, void * /*private_da
 		}
 		for (auto &ep : plan.to_start) {
 			auto ctrl = g_registry->controller_for(ep.id);
-			if (ctrl && !ctrl->is_running())
+			if (ctrl && !ctrl->is_active())
 				ctrl->start();
 		}
 	} else if (event == OBS_FRONTEND_EVENT_STREAMING_STOPPED) {
