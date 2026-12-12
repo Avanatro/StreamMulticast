@@ -1060,9 +1060,8 @@ void OutputController::on_start_signal(void *data, calldata_t * /*cd*/)
 		self->m_state              = OutputState::Live;
 		self->m_libobs_reconnecting = false;
 		self->m_connected_since    = std::chrono::steady_clock::now();
-		/* Connected: the outage is over. Without this the plugin's own attempts add up across outages
-		 * of one session and the 10-attempt limit would end a stream that recovered every time. */
-		self->m_reconnect_attempt  = 0;
+		/* m_reconnect_attempt is NOT reset here: a connection that comes up and drops again at once would
+		 * otherwise restart the backoff at 1 s forever. handle_stop() resets it after a minute of Live. */
 	}
 	if (after_retry)
 		obs_log(LOG_INFO, "OutputController [%s]: reconnected", self->m_endpoint.name.c_str());
@@ -1105,7 +1104,6 @@ void OutputController::on_reconnect_success_signal(void *data, calldata_t * /*cd
 			self->m_libobs_reconnecting = false;
 			/* New connection: uptime restarts, like after the plugin's own retry ("start"). */
 			self->m_connected_since     = std::chrono::steady_clock::now();
-			self->m_reconnect_attempt   = 0; // see on_start_signal
 			recovered = true;
 		}
 	}
@@ -1196,13 +1194,18 @@ void OutputController::handle_stop(int code)
 			failure.stop_code   = code;
 			first_start_fallback = first_start_fallback_locked(failure, x264);
 		}
-		/* A minute of Live before this stop resets the encoder failure count.  A stop that ends a libobs
-		 * reconnect counts too (the state is Reconnecting, m_connected_since is still the healthy
+		/* A minute of Live before this stop resets the encoder failure count and the attempt count of the
+		 * plugin's own backoff (so a stream that was healthy for a minute gets the full 10 attempts again,
+		 * while one that connects and drops at once keeps counting towards the limit).  A stop that ends a
+		 * libobs reconnect counts too (the state is Reconnecting, m_connected_since is still the healthy
 		 * session's); the plugin's own backoff state never does. */
 		if ((m_state == OutputState::Live || stop_ends_libobs_reconnect) &&
 		    m_connected_since != std::chrono::steady_clock::time_point{}) {
 			const auto live = std::chrono::steady_clock::now() - m_connected_since;
-			on_live_for(m_recovery, std::chrono::duration_cast<std::chrono::milliseconds>(live).count());
+			const int64_t live_ms = std::chrono::duration_cast<std::chrono::milliseconds>(live).count();
+			on_live_for(m_recovery, live_ms);
+			if (live_was_stable(live_ms))
+				m_reconnect_attempt = 0;
 		}
 		fallback_switched = encoder_fallback_switched_locked(
 			on_stop_code(m_recovery, code, m_endpoint.encoder_backend), x264);
@@ -1260,7 +1263,7 @@ void OutputController::reconnect_thread_func()
 	};
 
 	while (!m_stop_reconnect.load()) {
-		/* m_reconnect_attempt is guarded by m_mutex: the start/reconnect_success signals reset it. */
+		/* m_reconnect_attempt is guarded by m_mutex: handle_stop() resets it after a minute of Live. */
 		int attempt;
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);

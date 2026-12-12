@@ -40,9 +40,14 @@ void on_live_stable(EncoderRecoveryState &state)
 	state.after_encode_error           = false;
 }
 
+bool live_was_stable(int64_t live_ms)
+{
+	return live_ms >= kEncoderStableLiveMs;
+}
+
 void on_live_for(EncoderRecoveryState &state, int64_t live_ms)
 {
-	if (live_ms >= kEncoderStableLiveMs)
+	if (live_was_stable(live_ms))
 		on_live_stable(state);
 }
 

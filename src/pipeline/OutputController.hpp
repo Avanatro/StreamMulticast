@@ -393,9 +393,10 @@ private:
 	mutable std::mutex  m_mutex;
 	OutputState         m_state    {OutputState::Idle};
 	std::string         m_last_error;
-	/** Attempts of the plugin's own backoff (m_mutex, also in reconnect_thread_func). Reset by start() and by
-	 *  every successful connection ("start" after a retry, "reconnect_success"), so a long session does not
-	 *  run out of attempts across separate outages. */
+	/** Attempts of the plugin's own backoff (m_mutex, also in reconnect_thread_func). Reset by start() and by a
+	 *  stop that follows a minute of Live (handle_stop, the same measurement as the encoder-failure credit), so
+	 *  a long session does not run out of attempts across separate outages, while a connection that drops
+	 *  again at once keeps counting towards the limit. */
 	int                 m_reconnect_attempt {0};
 	EncoderRecoveryState m_recovery; ///< this session only, reset by start()
 	/** Yield-first session state (m_mutex). Invariant: current_kbps is the bitrate the current m_video_enc was

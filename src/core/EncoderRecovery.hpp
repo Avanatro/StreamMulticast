@@ -61,7 +61,12 @@ bool on_restart_failure(EncoderRecoveryState &state, EncoderBackend configured);
 /** Live for kEncoderStableLiveMs without a new encoder failure: counter and mark reset, fallback stays. */
 void on_live_stable(EncoderRecoveryState &state);
 
-/** Calls on_live_stable when the session was Live for at least kEncoderStableLiveMs. */
+/** True when a session that was Live for `live_ms` counts as stable (at least kEncoderStableLiveMs). The one
+ *  definition of "a minute of Live": the encoder failure counter and the plugin's reconnect attempt count both
+ *  reset on it. */
+bool live_was_stable(int64_t live_ms);
+
+/** Calls on_live_stable when live_was_stable(live_ms). */
 void on_live_for(EncoderRecoveryState &state, int64_t live_ms);
 
 /**

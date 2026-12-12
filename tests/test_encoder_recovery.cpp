@@ -208,3 +208,12 @@ SMULTI_TEST(encoder_recovery_start_refusal_names_the_precondition)
 	EXPECT_EQ(std::string(smulti::start_refusal_reason(enc)),
 		  std::string("encoder initialization refused (video or audio)"));
 }
+
+SMULTI_TEST(encoder_recovery_live_was_stable_from_one_minute)
+{
+	EXPECT_TRUE(!smulti::live_was_stable(0));
+	EXPECT_TRUE(!smulti::live_was_stable(-5000));
+	EXPECT_TRUE(!smulti::live_was_stable(smulti::kEncoderStableLiveMs - 1));
+	EXPECT_TRUE(smulti::live_was_stable(smulti::kEncoderStableLiveMs));
+	EXPECT_TRUE(smulti::live_was_stable(10 * smulti::kEncoderStableLiveMs));
+}
