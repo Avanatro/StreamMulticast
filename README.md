@@ -38,10 +38,10 @@ All three run **at the same time**, from the same OBS scene.
 ### v1.0 — Core multistream
 - **Multi-RTMP output** — N endpoints, no hard limit
 - **Per-endpoint encoder + bitrate** — x264 / NVENC / QSV / AMF, video bitrate 500-25000 kbit/s, audio bitrate 64-320 kbit/s, keyframe interval 1-10 s
-- **Live Health view** — per-output actual bitrate, dropped frames, reconnect count, uptime in a real-time grid inside the OBS dock (2 Hz polling)
+- **Live Health view** — per-output state, actual bitrate, dropped frames and uptime in a real-time grid inside the OBS dock (2 Hz polling)
 - **Coexistence with OBS native streaming** — Twitch markers, replay buffer and recording stay untouched
-- **Auto-reconnect with backoff** — 1s / 2s / 5s / 10s / 30s / 60s, max 10 attempts before hard-fail
-- **Linked-to-main toggle** — optionally start/stop selected endpoints with OBS's main "Start Streaming"
+- **Auto-reconnect in two layers** — when a live connection drops, libobs first retries by itself (up to 20 times: 2 s before the first retry, each wait about 1.5x longer than the one before, at most 15 minutes). If libobs gives up, or the very first connection attempt fails, the plugin's own backoff takes over: 1s / 2s / 5s / 10s / 30s / 60s, max 10 attempts before hard-fail. The attempt count starts again after every successful connection. The Health tab shows **Reconnecting** during both layers; a rejected stream key or an invalid server URL fails at once instead of retrying
+- **Start/stop with OBS main stream** — optionally start and stop selected endpoints automatically together with OBS's main "Start Streaming" / "Stop Streaming" (checkbox in the endpoint dialog)
 - **Pre-defined endpoint templates** — Twitch, YouTube, Facebook, Kick, Trovo, custom RTMP
 
 ### v1.0.5 — Per-output orientation
@@ -52,7 +52,7 @@ All three run **at the same time**, from the same OBS scene.
 ### v1.0.6 — One-click import from OBS
 - **Import from OBS** button in the Endpoint dialog — reads server URL and stream key from your active OBS profile (whatever you've already connected via OBS's native "Connect Account" for Twitch / YouTube / Facebook / Kick / Trovo / Custom RTMP)
 - No OAuth flow needed inside StreamMulticast — we piggyback on OBS's own connection
-- Handles OBS 28-31 config layout (`global.ini` legacy + `user.ini` modern)
+- Since v1.2 it asks the running OBS itself instead of reading config files (see v1.2 below)
 
 ### v1.0.7 — Stability & reliability release
 - Fixed a UI freeze when deleting/editing an endpoint or exiting OBS while one of its servers had stopped responding — output teardown now runs on a dedicated background thread instead of blocking the dock
@@ -72,11 +72,29 @@ All three run **at the same time**, from the same OBS scene.
 - **Reliability** — x264 fallback after repeated runtime encoder failures, duplicate stream target guard, autosave of vertical edits, staged install with rollback and config migration scripts
 - **Optional build flag** for fetching a TikTok RTMP key via Streamlabs (unofficial, off by default, see below)
 
+### What's new in v1.2
+- **Start / Stop per endpoint** — every endpoint card has its own **Start** / **Stop** button that runs just that endpoint, with or without the OBS main stream (see [Usage](#usage))
+- **Dynamic bitrate and Yield first, per endpoint** — in the endpoint dialog. **Dynamic bitrate** lets OBS lower this output's bitrate when its connection struggles. **Yield first** makes this endpoint lower its own bitrate before the main stream suffers: in steps of a fifth of the configured bitrate, never below half of it (and not below 500 kbit/s), whenever the main stream or this output is congested, and back up after 10 seconds of a clear connection. The two options exclude each other, and both need an encoder that can change its bitrate while live (the dialog tells you when yours cannot)
+- **Create vertical scene from a main scene** — **Create vertical from main scene...** in the vertical dock's **Scenes** tab: pick a main scene and a layout (**Fit**, **Fill** or **Crop**) and get a new vertical scene named `V <main scene>` that shares the main scene's sources, laid out for 9:16
+- **Multi-select and group move** in the vertical preview — Ctrl+click or a rubber band selects several items, and dragging or nudging moves them together
+- **50-step undo** in the vertical editor — Ctrl+Z, including the Transform panel and the Sources tab's Transform menu
+- **Link-gap flag** — the **Links** tab marks main scenes that have no vertical scene, or whose linked vertical scene is missing, with a warning icon and shows how many
+- **Import from OBS asks the running OBS** — **Import from OBS** reads the stream service OBS has loaded right now, so a portable OBS or a second install is read correctly instead of the profile under `%APPDATA%`
+- **Reconnect status in the Health tab** — **Reconnecting** also shows while libobs retries the connection itself (not only during the plugin's own backoff), and the bitrate readings stay sane across a reconnect (no negative or huge values)
+
 ## Not yet available (planned)
 
+- **Reconnect counter** in the Health tab (the **Reconnects** column exists but always shows 0 for now)
 - **Encoder sharing** between endpoints with identical settings
 - **Drag-to-reorder** for endpoint cards
 - Per-output **recording split**
+
+---
+
+## Requirements
+
+- OBS Studio for Windows (x64). The plugin is built against OBS 31.1.1
+- **Microsoft Visual C++ Redistributable 2015-2022 (x64), latest version** — required. The plugin is built with a recent Visual Studio toolset, so an outdated runtime can keep OBS from loading it. Install the current x64 package from [Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) before the first start
 
 ---
 
@@ -100,16 +118,22 @@ That's it. Building from source is **only** for contributors who want to modify 
    - `Main canvas` — the normal OBS canvas, for your horizontal stream
    - `StreamMulticast Vertical` — the plugin-owned 9:16 canvas, for TikTok / Shorts / Reels endpoints (edit it in its own dock, see below). Any other canvas that OBS lists can be picked too
 5. Pick encoder backend + bitrate
-6. Decide whether this endpoint auto-starts with OBS's main "Start Streaming" (the **Linked to main** checkbox)
+6. Decide how this endpoint starts. Tick **Start/stop with OBS main stream** to start and stop it automatically together with OBS's main "Start Streaming" / "Stop Streaming". Leave it off to run the endpoint yourself with the **Start** / **Stop** button on its card (the button works either way)
 7. Save, then switch to the **Health** tab to watch all outputs live
 
-**Parallel horizontal + vertical example:** add Endpoint 1 = Twitch (Main canvas, NVENC 6 Mbit), Endpoint 2 = TikTok (StreamMulticast Vertical canvas, x264 2.5 Mbit), enable Linked-to-main on both → click OBS's native "Start Streaming" and both go live at once.
+**Parallel horizontal + vertical example:** add Endpoint 1 = Twitch (Main canvas, NVENC 6 Mbit), Endpoint 2 = TikTok (StreamMulticast Vertical canvas, x264 2.5 Mbit), tick **Start/stop with OBS main stream** on both → click OBS's native "Start Streaming" and both go live at once.
+
+### Starting and stopping endpoints
+
+- **Start / Stop button** (on each endpoint card) runs that endpoint on its own, whether or not the OBS main stream is running, and stops only that endpoint. The button is greyed out while the endpoint is switched off (**On** unchecked).
+- **Start/stop with OBS main stream** means automatic start and stop with the main stream: OBS's "Start Streaming" starts every enabled endpoint that has it ticked, and "Stop Streaming" stops them. An endpoint without the tick keeps running until you stop it. Switching an endpoint on while the main stream is already streaming starts it at once if it has the tick.
+- **No double streaming:** an endpoint is not started when its server and stream key are the same as those of a running endpoint or of the OBS main stream (while that is streaming). A message says which one it clashes with, and the log says so (names only, never the key). When the main stream starts while an endpoint you started by hand has the main stream's server and key, that endpoint is stopped, so the main stream wins.
 
 Pair with [Stream Health Doctor](https://tools.avanatro.com/stream-health/) for deeper per-output telemetry in a separate browser window on a second monitor.
 
 ### Editing the vertical canvas in its preview
 
-The **StreamMulticast Vertical** dock preview can be edited like the OBS main preview: click an item to select it (the Sources tab row follows, and selecting a row highlights the item), drag to move it (snaps to the canvas edges, the centre lines and other items' edges; hold **Ctrl** to move freely), drag a corner handle to resize with the aspect ratio kept (**Shift** = free) or an edge handle to resize one axis. Arrow keys nudge by 1 px (**Shift** = 10 px), **Esc** cancels a running drag, **Ctrl+Z** undoes the last drag or the last series of arrow nudges (one step only; the OBS undo history covers the main canvas only). **Delete** does nothing in this preview. Locked and hidden items cannot be clicked; rotation, alignment and crop are kept as they are (use the transform panel or OBS for those).
+The **StreamMulticast Vertical** dock preview can be edited like the OBS main preview: click an item to select it (the Sources tab row follows, and selecting a row highlights the item), drag to move it (snaps to the canvas edges, the centre lines and other items' edges; hold **Ctrl** to move freely), drag a corner handle to resize with the aspect ratio kept (**Shift** = free) or an edge handle to resize one axis. **Ctrl+click** adds an item to the selection or removes it, and a drag that starts on empty canvas draws a rubber band that selects the items it covers (hold **Ctrl** to toggle instead of replace). Dragging a selected item moves the whole selection, and arrow keys nudge it; locked items stay where they are, and resize handles show only while exactly one item is selected. Arrow keys nudge by 1 px (**Shift** = 10 px), **Esc** cancels a running drag, **Ctrl+Z** undoes the last edit, up to 50 steps: a drag (a group drag is one step), a series of arrow nudges, and the Transform panel (**Apply**, **Fit**, **Fill**) and the Sources tab's **Transform** menu (**Fit to canvas**, **Fill canvas**, **Reset transform**, **Center horizontally**, **Center vertically**). There is no redo, switching the vertical scene or the scene collection clears the history, and the OBS undo history covers the main canvas only. **Delete** does nothing in this preview. Locked and hidden items cannot be clicked; rotation, alignment and crop are kept as they are (use the transform panel or OBS for those).
 
 ### Safe-zone overlay (TikTok / Shorts)
 
@@ -240,7 +264,7 @@ src/
 │   ├── Endpoint           Per-endpoint POD + serialise/deserialise
 │   ├── ConfigStore        JSON persist in OBS plugin_config dir
 │   ├── EndpointRegistry   In-memory list + observer pattern
-│   └── ObsServiceImport   Read active OBS profile's stream key (v1.0.6)
+│   └── ObsServiceImport   Read the running OBS's stream service (pure mapping in ObsServiceMapping)
 ├── pipeline/
 │   ├── EncoderFactory     obs_encoder_create for x264 / NVENC / QSV / AMF
 │   ├── OutputController   1× per endpoint, state machine, reconnect backoff

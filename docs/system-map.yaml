@@ -136,11 +136,11 @@ nodes:
     owns: [platform.server-url-table]
     needs: []
     code:
-      - src/core/ObsServiceImport.cpp
+      - src/core/ObsServiceMapping.cpp
       - src/ui/EndpointDialog.cpp
     works_when:
       - id: platform-server-table.to-be-mapped
-        behavior: "unknown - to be mapped. Two independent tables exist today (ObsServiceImport.cpp:29 and EndpointDialog.cpp:31) with different YouTube and Kick URLs."
+        behavior: "unknown - to be mapped. Two independent tables exist today (resolve_service_server in ObsServiceMapping.cpp:22 and EndpointDialog::s_templates in EndpointDialog.cpp:43) with different YouTube and Kick URLs."
         verification: []
     status: unknown
   - id: service-import
@@ -151,10 +151,25 @@ nodes:
     code:
       - src/core/ObsServiceImport.hpp
       - src/core/ObsServiceImport.cpp
+      - src/core/ObsServiceMapping.hpp
+      - src/core/ObsServiceMapping.cpp
+      - tests/test_obs_service_import.cpp
     works_when:
-      - id: service-import.obs-profile
-        behavior: "Active-profile service.json yields server, key, service name or a readable error."
-        verification: []
+      - id: service-import.running-obs
+        behavior: "Import from OBS asks the running OBS (obs_frontend_get_streaming_service, borrowed pointer; settings service/server/key copied before the release), so a portable OBS or a second install is read correctly; no file under %APPDATA% is parsed. The pure map_obs_service_settings (ObsServiceMapping.cpp) turns the three strings into server, key, service name or a readable error: server 'auto' or empty resolves from the service name, any other server passes through, an empty key or an unknown service with 'auto' is an error, and the key never appears in an error message or the log."
+        verification:
+          - kind: automated
+            reference: tests/test_obs_service_import.cpp
+            check: obs_import_twitch_auto_resolves_server
+            result: passed
+            run: "ctest --test-dir build_tests -C RelWithDebInfo, local run 2026-12-12 (the eight obs_import_* cases cover the mapping); the obs_frontend_get_streaming_service call itself is not covered by an automated check"
+            checked_at: 2026-12-12
+          - kind: automated
+            reference: tests/test_obs_service_import.cpp
+            check: obs_import_error_message_never_contains_the_key
+            result: passed
+            run: "ctest --test-dir build_tests -C RelWithDebInfo, local run 2026-12-12"
+            checked_at: 2026-12-12
     status: building
   - id: endpoint-validation
     lane: core
