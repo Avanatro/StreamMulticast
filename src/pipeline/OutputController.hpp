@@ -175,6 +175,9 @@ public:
 	/** Is the output currently live (OutputState::Live)? */
 	bool is_running() const;
 
+	/** Like is_running(), but also true while Reconnecting (libobs' own reconnect or the plugin's backoff). */
+	bool is_active() const;
+
 	/** Current state */
 	OutputState state() const;
 

@@ -143,7 +143,7 @@ void EndpointRegistry::update(const Endpoint &ep)
 		 * whether the NEW controller gets started afterward. */
 		auto ctrl_it = m_controllers.find(ep.id);
 		if (ctrl_it != m_controllers.end()) {
-			was_running = ctrl_it->second->is_running();
+			was_running = ctrl_it->second->is_active(); // a reconnecting endpoint is restarted too
 			old_ctrl = std::move(ctrl_it->second);
 			ctrl_it->second = std::make_shared<OutputController>(ep, m_reaper);
 		}

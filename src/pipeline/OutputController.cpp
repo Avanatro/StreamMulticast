@@ -157,6 +157,13 @@ bool OutputController::is_running() const
 	return m_state == OutputState::Live || m_state == OutputState::Starting;
 }
 
+bool OutputController::is_active() const
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+	return m_state == OutputState::Live || m_state == OutputState::Starting ||
+	       m_state == OutputState::Reconnecting;
+}
+
 std::string OutputController::last_error() const
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
