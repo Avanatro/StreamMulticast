@@ -91,6 +91,7 @@ target_sources(
     src/core/EndpointValidation.cpp
     src/core/MainServiceTarget.cpp
     src/core/ObsServiceImport.cpp
+    src/core/ObsServiceMapping.cpp
     src/core/StreamlabsTikTok.cpp
     src/core/StreamlabsLogin.cpp
     src/core/AutosavePolicy.cpp
