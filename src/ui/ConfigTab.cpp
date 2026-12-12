@@ -209,9 +209,10 @@ void ConfigTab::on_toggle_endpoint(const std::string &id, bool enabled)
 	updated.enabled  = enabled;
 
 	if (!enabled) {
-		/* Stop the output if it was running */
+		/* Stop the output unconditionally: is_running() excludes Reconnecting, so a disabled endpoint
+		 * whose connection libobs is retrying would otherwise keep streaming.  stop() is idempotent. */
 		auto ctrl = m_registry.controller_for(id);
-		if (ctrl && ctrl->is_running())
+		if (ctrl)
 			ctrl->stop();
 	}
 

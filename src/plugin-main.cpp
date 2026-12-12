@@ -384,8 +384,11 @@ static void on_frontend_event(enum obs_frontend_event event, void * /*private_da
 		for (auto &ep : g_registry->all()) {
 			if (ep.linked_to_main) {
 				auto ctrl = g_registry->controller_for(ep.id);
-				/* has_provider_work: a pending key fetch or open provider session is ended too */
-				if (ctrl && (ctrl->is_running() || ctrl->has_provider_work()))
+				/* Unconditional, no is_running() gate: it excludes Reconnecting, so an endpoint whose
+				 * connection libobs is retrying would keep streaming (or reconnecting) after the main
+				 * stream ended.  stop() is idempotent, and it also ends a pending key fetch or an open
+				 * provider session. */
+				if (ctrl)
 					ctrl->stop();
 			}
 		}
@@ -396,7 +399,8 @@ static void on_frontend_event(enum obs_frontend_event event, void * /*private_da
 		flush_config();
 		for (auto &ep : g_registry->all()) {
 			auto ctrl = g_registry->controller_for(ep.id);
-			if (ctrl && (ctrl->is_running() || ctrl->has_provider_work()))
+			/* Unconditional, see the main-stream stop above. */
+			if (ctrl)
 				ctrl->stop();
 		}
 		shutdown_streamlabs(); // after the stops above queued their session ends
