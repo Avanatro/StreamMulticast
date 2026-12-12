@@ -37,7 +37,10 @@ namespace smulti {
  */
 class ConfigStore {
 public:
+	/** Config at obs_module_get_config_path("config.json"). */
 	ConfigStore();
+	/** Config at an explicit UTF-8 path (tests; the directory is created when missing). */
+	explicit ConfigStore(std::string config_path);
 	~ConfigStore();
 
 	/* Non-copyable, non-movable (owns a mutex and background thread) */
@@ -88,7 +91,7 @@ public:
 	std::string config_path() const { return m_config_path; }
 
 private:
-	/** Resolve (and create) the plugin config directory, returning the full path */
+	/** Resolve the full (UTF-8) path of config.json; empty when libobs gives none */
 	static std::string resolve_config_path();
 
 	/** Low-level write — serialises endpoint list to JSON and writes to path */

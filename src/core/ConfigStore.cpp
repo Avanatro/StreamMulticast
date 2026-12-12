@@ -15,20 +15,71 @@ GPLv2 — see LICENSE for full text.
 #include <util/base.h>
 
 #include <chrono>
-#include <thread>
+#include <exception>
 #include <filesystem>
+#include <string>
+#include <system_error>
+#include <thread>
 
 namespace smulti {
 
 static constexpr int CURRENT_SCHEMA_VERSION = 2;
 static constexpr int SAVE_DEBOUNCE_MS       = 500;
 
+/* libobs hands out UTF-8 paths. MSVC's std::filesystem reads a plain std::string with the ANSI code
+ * page (OBS does not run with a UTF-8 active code page), so a profile folder like "Jürgen" would be
+ * looked up under a different name: endpoints silently never load, or the first-start path throws
+ * inside obs_module_load. Every path therefore goes through u8path, and only the error_code overloads
+ * are used. (libobs' own file functions, obs_data_save_json_safe and friends, are UTF-8 aware.) */
+namespace fs = std::filesystem;
+
+static bool path_exists(const std::string &utf8_path, std::error_code &ec) noexcept
+{
+	try {
+		return fs::exists(fs::u8path(utf8_path), ec);
+	} catch (const std::exception &) {
+		ec = std::make_error_code(std::errc::invalid_argument);
+		return false;
+	}
+}
+
+/* Create the directory that will hold the config file. */
+static void ensure_config_dir(const std::string &utf8_file_path) noexcept
+{
+	if (utf8_file_path.empty())
+		return;
+	std::error_code ec;
+	try {
+		const fs::path dir = fs::u8path(utf8_file_path).parent_path();
+		if (dir.empty() || fs::exists(dir, ec))
+			return;
+		ec.clear();
+		fs::create_directories(dir, ec);
+	} catch (const std::exception &) {
+		ec = std::make_error_code(std::errc::invalid_argument);
+	}
+	if (ec)
+		obs_log(LOG_WARNING, "Could not create config dir: %s", ec.message().c_str());
+}
+
+/* Copy `from` to `to`, keeping an existing `to`. */
+static void copy_file_keep_existing(const std::string &from, const std::string &to, std::error_code &ec) noexcept
+{
+	try {
+		fs::copy_file(fs::u8path(from), fs::u8path(to), fs::copy_options::skip_existing, ec);
+	} catch (const std::exception &) {
+		ec = std::make_error_code(std::errc::invalid_argument);
+	}
+}
+
 /* -----------------------------------------------------------------------
  * Constructor / Destructor
  * ----------------------------------------------------------------------- */
-ConfigStore::ConfigStore()
+ConfigStore::ConfigStore() : ConfigStore(resolve_config_path()) {}
+
+ConfigStore::ConfigStore(std::string config_path) : m_config_path(std::move(config_path))
 {
-	m_config_path = resolve_config_path();
+	ensure_config_dir(m_config_path);
 	m_save_thread_running.store(true);
 	m_save_thread = std::thread(&ConfigStore::save_thread_func, this);
 }
@@ -58,18 +109,6 @@ std::string ConfigStore::resolve_config_path()
 	}
 	std::string path(raw);
 	bfree(raw);
-
-	/* Ensure directory exists */
-	std::filesystem::path dir = std::filesystem::path(path).parent_path();
-	if (!std::filesystem::exists(dir)) {
-		std::error_code ec;
-		std::filesystem::create_directories(dir, ec);
-		if (ec) {
-			obs_log(LOG_WARNING, "Could not create config dir: %s",
-			        ec.message().c_str());
-		}
-	}
-
 	return path;
 }
 
@@ -87,7 +126,7 @@ bool ConfigStore::load()
 
 	/* A missing file is the normal first start, not a failure: one INFO line, no warning. */
 	std::error_code exists_ec;
-	if (!std::filesystem::exists(m_config_path, exists_ec) && !exists_ec) {
+	if (!path_exists(m_config_path, exists_ec) && !exists_ec) {
 		obs_log(LOG_INFO, "ConfigStore: no config.json yet — first start, empty config");
 		m_endpoints.clear();
 		return false;
@@ -114,8 +153,7 @@ bool ConfigStore::load()
 		/* The migration is lossy (framing mode 1/2 is dropped), so keep the original once.
 		 * Never overwritten: later saves rotate config.json.bak, this copy stays. */
 		std::error_code ec;
-		std::filesystem::copy_file(m_config_path, m_config_path + ".v1.bak",
-		                           std::filesystem::copy_options::skip_existing, ec);
+		copy_file_keep_existing(m_config_path, m_config_path + ".v1.bak", ec);
 		if (ec)
 			obs_log(LOG_WARNING, "ConfigStore: could not keep a copy of the old config: %s",
 			        ec.message().c_str());
@@ -272,7 +310,8 @@ bool ConfigStore::write_to_disk(const std::vector<Endpoint> &endpoints, const st
 bool ConfigStore::read_from_disk(const std::string &path, std::vector<Endpoint> &out, bool &needs_write_back)
 {
 	needs_write_back = false;
-	if (path.empty() || !std::filesystem::exists(path))
+	std::error_code ec;
+	if (path.empty() || !path_exists(path, ec))
 		return false;
 
 	// AVANATRO-VERIFY: obs_data_create_from_json_file — confirm it returns nullptr on

@@ -36,6 +36,7 @@ set(SMULTI_TEST_SOURCES
     test_bitrate_sample.cpp
     test_obs_service_import.cpp
     test_manual_start.cpp
+    test_config_store.cpp
 )
 
 add_executable(
@@ -68,6 +69,7 @@ add_executable(
   ${CMAKE_SOURCE_DIR}/src/core/BitrateYield.cpp
   ${CMAKE_SOURCE_DIR}/src/core/BitrateSample.cpp
   ${CMAKE_SOURCE_DIR}/src/core/ObsServiceMapping.cpp
+  ${CMAKE_SOURCE_DIR}/src/core/ConfigStore.cpp
 )
 target_compile_features(streammulticast_tests PRIVATE cxx_std_17)
 target_include_directories(
