@@ -60,15 +60,23 @@ int reconnect_delay_seconds(int attempt, int max_attempts = 10);
  *   - HealthSampler polls stats concurrently, holding a shared_ptr obtained
  *     from EndpointRegistry::controller_for().
  *   - m_state, m_last_error, m_reconnect_attempt, m_output, m_video_enc,
- *     m_audio_enc, m_reconnect_thread, m_connected_since and m_recovery are ALL
+ *     m_audio_enc, m_reconnect_thread, m_connected_since, m_libobs_reconnecting
+ *     and m_recovery are ALL
  *     accessed from more than one of the threads above and are guarded by m_mutex.
  *     There is no field that is mutated from two threads without the lock.
+ *
+ * Two reconnect layers: libobs retries a dropped connection by itself first
+ * (default 20 retries, its own backoff) and reports it with "reconnect" /
+ * "reconnect_success" — never "start"/"stop" — while obs_output_active() stays
+ * true.  The controller mirrors that as state Reconnecting (m_libobs_reconnecting).
+ * Only when libobs gives up does "stop" fire, and handle_stop() starts the
+ * plugin's own backoff (reconnect_thread_func).
  *
  * Detach-and-reaper rule (fix-round 1, 2026-07-07 — load-bearing, do not
  * "simplify" this away): stop() never blocks and never joins
  * m_reconnect_thread itself.  Instead it disconnects the output's "start"/
- * "stop" signal handlers (so no late signal can ever touch this controller
- * again), then — under m_mutex — extracts m_output, m_video_enc, m_audio_enc
+ * "stop"/"reconnect"/"reconnect_success" signal handlers (so no late signal
+ * can ever touch this controller again), then — under m_mutex — extracts m_output, m_video_enc, m_audio_enc
  * and m_reconnect_thread into locals and clears its own fields (state goes
  * to Idle immediately, from the caller's point of view).  It then hands those
  * extracted resources, plus a shared_from_this() pin, to the
@@ -137,7 +145,7 @@ public:
 
 	/**
 	 * Start the RTMP output for this endpoint.
-	 * No-op if already Live or Starting.
+	 * No-op if already Live or Starting, or while libobs is reconnecting the output itself.
 	 * Creates encoders, creates output, starts streaming.
 	 * Returns false immediately if encoder creation fails.
 	 *
@@ -285,6 +293,10 @@ private:
 	/** OBS signal callbacks — registered on the output */
 	static void on_start_signal(void *data, calldata_t *cd);
 	static void on_stop_signal(void *data, calldata_t *cd);
+	/** libobs' own reconnect: "reconnect" fires as a retry begins (state Reconnecting), "reconnect_success"
+	 *  fires INSTEAD of "start" when a retry connects. "stop" fires only when libobs gives up. */
+	static void on_reconnect_signal(void *data, calldata_t *cd);
+	static void on_reconnect_success_signal(void *data, calldata_t *cd);
 
 	/** Canvas "remove"/"destroy" callback — stops the endpoint, no reconnect. */
 	static void on_canvas_gone(void *data, calldata_t *cd);
@@ -400,6 +412,12 @@ private:
 	std::string         m_canvas_name;
 
 	std::chrono::steady_clock::time_point m_connected_since{};
+
+	/** m_mutex. True while libobs retries the connection itself (set by on_reconnect_signal, state is then
+	 *  Reconnecting); false while the plugin's own backoff (handle_stop -> reconnect_thread_func) is the one
+	 *  reconnecting. m_connected_since stays untouched in between, so a stop after a long healthy session
+	 *  still earns the encoder-recovery credit. Always read together with m_state == Reconnecting. */
+	bool                m_libobs_reconnecting {false};
 
 	std::thread         m_reconnect_thread;
 	std::atomic<bool>   m_stop_reconnect {false};

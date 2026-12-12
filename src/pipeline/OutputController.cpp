@@ -171,7 +171,10 @@ OutputController::SampleData OutputController::sample() const
 	if (!m_output)
 		return data; // active=false, zeroed — output already released or never created
 
-	data.active = obs_output_active(m_output);
+	/* obs_output_active() is true while libobs retries the connection itself (active || reconnecting), but
+	 * nothing is being sent then and the byte counter restarts with the new connection.  Report such an
+	 * output as inactive so HealthSampler's inactive branch (M1) resets the bitrate window. */
+	data.active = obs_output_active(m_output) && !obs_output_reconnecting(m_output);
 	if (data.active) {
 		data.total_bytes    = obs_output_get_total_bytes(m_output);
 		data.frames_dropped = obs_output_get_frames_dropped(m_output);
@@ -468,10 +471,13 @@ void OutputController::do_create_output()
 	 * obs_output_start() refused silently ("(no error)"). */
 	obs_output_set_service(new_output, service);
 
-	/* Register start/stop signal handlers */
+	/* Register start/stop and libobs-reconnect signal handlers.  Every path that disconnects start/stop
+	 * (stop(), shutdown_blocking()) must disconnect the two reconnect signals the same way. */
 	signal_handler_t *sh = obs_output_get_signal_handler(new_output);
 	signal_handler_connect(sh, "start", on_start_signal, this);
 	signal_handler_connect(sh, "stop",  on_stop_signal,  this);
+	signal_handler_connect(sh, "reconnect",         on_reconnect_signal,         this);
+	signal_handler_connect(sh, "reconnect_success", on_reconnect_success_signal, this);
 
 	std::lock_guard<std::mutex> lock(m_mutex);
 	m_output  = new_output;
@@ -487,7 +493,12 @@ bool OutputController::start()
 		std::lock_guard<std::mutex> lock(m_mutex);
 		if (m_state == OutputState::Live || m_state == OutputState::Starting)
 			return true; // already running
+		/* libobs is retrying this output's connection itself: it is still running, and a second
+		 * obs_output_start()/encoder swap would only fight the retry (and fail it as "already active"). */
+		if (m_state == OutputState::Reconnecting && m_libobs_reconnecting)
+			return true;
 		m_state = OutputState::Starting;
+		m_libobs_reconnecting = false;
 		m_last_error.clear();
 		m_reconnect_attempt = 0;
 		m_recovery = EncoderRecoveryState{}; // the encoder fallback lives for one session only
@@ -725,7 +736,7 @@ void OutputController::stop()
 	 * canvas is still pinned by m_canvas, so its handler is valid here. */
 	disconnect_canvas_signals(canvas_for_signals);
 
-	/* Disconnect the output's "start"/"stop" signal handlers BEFORE
+	/* Disconnect the output's "start"/"stop"/"reconnect"/"reconnect_success" signal handlers BEFORE
 	 * re-taking m_mutex below, and deliberately OUTSIDE any lock on it.
 	 *
 	 * Why outside the lock: signal_handler_disconnect() locks libobs's own
@@ -741,8 +752,8 @@ void OutputController::stop()
 	 * hypothetical one.
 	 *
 	 * Once signal_handler_disconnect() returns here, no on_start_signal/
-	 * on_stop_signal invocation for this output is either in flight or will
-	 * ever fire again (per the same source: a disconnect during an active
+	 * on_stop_signal/on_reconnect_signal/on_reconnect_success_signal invocation for this output is
+	 * either in flight or will ever fire again (per the same source: a disconnect during an active
 	 * emission marks the callback for removal, and that removal completes,
 	 * still under the signal's own lock, before the emitting thread releases
 	 * it — so disconnect() blocks until any such removal is done). */
@@ -750,6 +761,8 @@ void OutputController::stop()
 		signal_handler_t *sh = obs_output_get_signal_handler(output_for_signals);
 		signal_handler_disconnect(sh, "start", on_start_signal, this);
 		signal_handler_disconnect(sh, "stop",  on_stop_signal,  this);
+		signal_handler_disconnect(sh, "reconnect",         on_reconnect_signal,         this);
+		signal_handler_disconnect(sh, "reconnect_success", on_reconnect_success_signal, this);
 	}
 
 	obs_output_t  *output_to_release;
@@ -789,6 +802,7 @@ void OutputController::stop()
 		m_canvas_uuid.clear();
 		m_canvas_name.clear();
 		m_state           = OutputState::Idle;
+		m_libobs_reconnecting = false;
 		m_connected_since = std::chrono::steady_clock::time_point{};
 		m_effective_kbps.store(0); // no session: effective_video_kbps() reports the configured bitrate
 	}
@@ -881,7 +895,7 @@ void OutputController::shutdown_blocking()
 	/* Canvas signals first, also outside m_mutex (see stop()). */
 	disconnect_canvas_signals(canvas_for_signals);
 
-	/* Disconnect the "start"/"stop" signal handlers OUTSIDE m_mutex — same
+	/* Disconnect the "start"/"stop"/"reconnect"/"reconnect_success" signal handlers OUTSIDE m_mutex — same
 	 * AB-BA lock-order rationale documented in stop() above (libobs holds its
 	 * per-signal mutex across the whole callback loop, and our callbacks lock
 	 * m_mutex; disconnecting under m_mutex would invert that order). */
@@ -889,6 +903,8 @@ void OutputController::shutdown_blocking()
 		signal_handler_t *sh = obs_output_get_signal_handler(output_for_signals);
 		signal_handler_disconnect(sh, "start", on_start_signal, this);
 		signal_handler_disconnect(sh, "stop",  on_stop_signal,  this);
+		signal_handler_disconnect(sh, "reconnect",         on_reconnect_signal,         this);
+		signal_handler_disconnect(sh, "reconnect_success", on_reconnect_success_signal, this);
 	}
 
 	/* Extract the session into locals and null our own fields under m_mutex.
@@ -922,6 +938,7 @@ void OutputController::shutdown_blocking()
 		m_canvas_uuid.clear();
 		m_canvas_name.clear();
 		m_state     = OutputState::Idle;
+		m_libobs_reconnecting = false;
 	}
 
 	if (canvas_to_release && canvas_to_release != canvas_for_signals)
@@ -1027,13 +1044,62 @@ void OutputController::announce_encoder_fallback() const
 void OutputController::on_start_signal(void *data, calldata_t * /*cd*/)
 {
 	auto *self = static_cast<OutputController *>(data);
+	bool after_retry;
 	{
 		std::lock_guard<std::mutex> lock(self->m_mutex);
-		self->m_state           = OutputState::Live;
-		self->m_connected_since = std::chrono::steady_clock::now();
+		/* libobs reports its own reconnect with "reconnect_success", never "start": a start that arrives
+		 * while the state is Reconnecting is the connection the plugin's own backoff attempt asked for. */
+		after_retry                = self->m_state == OutputState::Reconnecting;
+		self->m_state              = OutputState::Live;
+		self->m_libobs_reconnecting = false;
+		self->m_connected_since    = std::chrono::steady_clock::now();
 	}
-	obs_log(LOG_INFO, "OutputController [%s]: stream started (Live)",
-	        self->m_endpoint.name.c_str());
+	if (after_retry)
+		obs_log(LOG_INFO, "OutputController [%s]: reconnected", self->m_endpoint.name.c_str());
+	else
+		obs_log(LOG_INFO, "OutputController [%s]: stream started (Live)",
+		        self->m_endpoint.name.c_str());
+}
+
+/* libobs lost the connection and is retrying it by itself.  It fires once per retry, so only the first one
+ * (state change) is logged.  m_connected_since stays: the stop that follows when libobs gives up still has to
+ * credit the healthy session (see handle_stop). */
+void OutputController::on_reconnect_signal(void *data, calldata_t * /*cd*/)
+{
+	auto *self = static_cast<OutputController *>(data);
+	bool entered = false;
+	{
+		std::lock_guard<std::mutex> lock(self->m_mutex);
+		/* Idle/FailedHard are teardown or terminal states: a connection cannot be "lost" there. */
+		if (self->m_state == OutputState::Live || self->m_state == OutputState::Starting ||
+		    self->m_state == OutputState::Reconnecting) {
+			entered                     = !self->m_libobs_reconnecting;
+			self->m_state               = OutputState::Reconnecting;
+			self->m_libobs_reconnecting = true;
+		}
+	}
+	if (entered)
+		obs_log(LOG_WARNING, "OutputController [%s]: connection lost — libobs reconnecting",
+		        self->m_endpoint.name.c_str());
+}
+
+/* A libobs retry connected (libobs emits this INSTEAD of "start"). */
+void OutputController::on_reconnect_success_signal(void *data, calldata_t * /*cd*/)
+{
+	auto *self = static_cast<OutputController *>(data);
+	bool recovered = false;
+	{
+		std::lock_guard<std::mutex> lock(self->m_mutex);
+		if (self->m_state == OutputState::Reconnecting && self->m_libobs_reconnecting) {
+			self->m_state               = OutputState::Live;
+			self->m_libobs_reconnecting = false;
+			/* New connection: uptime restarts, like after the plugin's own retry ("start"). */
+			self->m_connected_since     = std::chrono::steady_clock::now();
+			recovered = true;
+		}
+	}
+	if (recovered)
+		obs_log(LOG_INFO, "OutputController [%s]: reconnected", self->m_endpoint.name.c_str());
 }
 
 void OutputController::on_stop_signal(void *data, calldata_t *cd)
@@ -1052,6 +1118,16 @@ void OutputController::on_stop_signal(void *data, calldata_t *cd)
  * ----------------------------------------------------------------------- */
 void OutputController::handle_stop(int code)
 {
+	/* "stop" ends whatever libobs was doing, including its own reconnect (it only fires when libobs gave up
+	 * or the stop was final).  Remember that for the Live credit below; from here on the plugin's own
+	 * backoff, if any, is the one reconnecting. */
+	bool stop_ends_libobs_reconnect;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		stop_ends_libobs_reconnect = m_state == OutputState::Reconnecting && m_libobs_reconnecting;
+		m_libobs_reconnecting      = false;
+	}
+
 	if (code == OBS_OUTPUT_SUCCESS) {
 		set_state(OutputState::Idle);
 		return;
@@ -1102,8 +1178,11 @@ void OutputController::handle_stop(int code)
 			failure.stop_code   = code;
 			first_start_fallback = first_start_fallback_locked(failure, x264);
 		}
-		/* A minute of Live before this stop resets the encoder failure count. */
-		if (m_state == OutputState::Live && m_connected_since != std::chrono::steady_clock::time_point{}) {
+		/* A minute of Live before this stop resets the encoder failure count.  A stop that ends a libobs
+		 * reconnect counts too (the state is Reconnecting, m_connected_since is still the healthy
+		 * session's); the plugin's own backoff state never does. */
+		if ((m_state == OutputState::Live || stop_ends_libobs_reconnect) &&
+		    m_connected_since != std::chrono::steady_clock::time_point{}) {
 			const auto live = std::chrono::steady_clock::now() - m_connected_since;
 			on_live_for(m_recovery, std::chrono::duration_cast<std::chrono::milliseconds>(live).count());
 		}
@@ -1333,9 +1412,10 @@ void OutputController::reconnect_thread_func()
 
 		bool ok = obs_output_start(captured_output);
 		if (ok) {
-			obs_log(LOG_INFO, "OutputController [%s]: reconnected successfully",
-			        m_endpoint.name.c_str());
-			/* on_start_signal will set state to Live */
+			/* A retry that merely started is not a recovery: on_start_signal sets the state to Live and
+			 * logs "reconnected" once the connection is up; a failure arrives as a stop signal. */
+			obs_log(LOG_INFO, "OutputController [%s]: reconnect attempt %d started",
+			        m_endpoint.name.c_str(), m_reconnect_attempt);
 			return;
 		}
 

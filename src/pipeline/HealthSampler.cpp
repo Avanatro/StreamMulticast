@@ -6,6 +6,7 @@ GPLv2 — see LICENSE for full text.
 */
 
 #include "HealthSampler.hpp"
+#include "../core/BitrateSample.hpp"
 #include "../core/EndpointRegistry.hpp"
 #include "../plugin-support.h"
 
@@ -156,15 +157,15 @@ void HealthSampler::sample_output(const Endpoint &ep, const std::shared_ptr<Outp
 	auto now = std::chrono::steady_clock::now();
 
 	BitrateState &bstate = m_bitrate_state[ep.id];
-	if (bstate.last_bytes > 0) {
-		uint64_t byte_diff = total_bytes - bstate.last_bytes;
-		double elapsed_sec = std::chrono::duration<double>(now - bstate.last_time).count();
-		if (elapsed_sec > 0.0) {
-			double kbps = (static_cast<double>(byte_diff) * 8.0) / elapsed_sec / 1000.0;
-			bstate.samples.push_back(kbps);
-			if (static_cast<int>(bstate.samples.size()) > ROLLING_SAMPLES)
-				bstate.samples.erase(bstate.samples.begin());
-		}
+	const double elapsed_sec = std::chrono::duration<double>(now - bstate.last_time).count();
+	if (auto kbps = bitrate_kbps_sample(bstate.last_bytes, total_bytes, elapsed_sec)) {
+		bstate.samples.push_back(*kbps);
+		if (static_cast<int>(bstate.samples.size()) > ROLLING_SAMPLES)
+			bstate.samples.erase(bstate.samples.begin());
+	} else if (total_bytes < bstate.last_bytes) {
+		/* The byte counter restarted (a new connection): the older samples describe a connection that no
+		 * longer exists, so the rolling average starts over instead of mixing both. */
+		bstate.samples.clear();
 	}
 	bstate.last_bytes = total_bytes;
 	bstate.last_time  = now;
