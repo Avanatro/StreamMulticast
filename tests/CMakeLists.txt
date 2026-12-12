@@ -35,6 +35,7 @@ set(SMULTI_TEST_SOURCES
     test_bitrate_yield.cpp
     test_bitrate_sample.cpp
     test_obs_service_import.cpp
+    test_manual_start.cpp
 )
 
 add_executable(
@@ -43,6 +44,7 @@ add_executable(
   ${SMULTI_TEST_SOURCES}
   ${CMAKE_SOURCE_DIR}/src/core/Endpoint.cpp
   ${CMAKE_SOURCE_DIR}/src/core/LinkedStart.cpp
+  ${CMAKE_SOURCE_DIR}/src/core/ManualStart.cpp
   ${CMAKE_SOURCE_DIR}/src/core/EndpointValidation.cpp
   ${CMAKE_SOURCE_DIR}/src/core/CanvasMigration.cpp
   ${CMAKE_SOURCE_DIR}/src/core/CanvasResolve.cpp

@@ -89,6 +89,7 @@ target_sources(
     src/core/ConfigStore.cpp
     src/core/EndpointRegistry.cpp
     src/core/LinkedStart.cpp
+    src/core/ManualStart.cpp
     src/core/EndpointValidation.cpp
     src/core/MainServiceTarget.cpp
     src/core/ObsServiceImport.cpp
