@@ -393,6 +393,9 @@ private:
 	mutable std::mutex  m_mutex;
 	OutputState         m_state    {OutputState::Idle};
 	std::string         m_last_error;
+	/** Attempts of the plugin's own backoff (m_mutex, also in reconnect_thread_func). Reset by start() and by
+	 *  every successful connection ("start" after a retry, "reconnect_success"), so a long session does not
+	 *  run out of attempts across separate outages. */
 	int                 m_reconnect_attempt {0};
 	EncoderRecoveryState m_recovery; ///< this session only, reset by start()
 	/** Yield-first session state (m_mutex). Invariant: current_kbps is the bitrate the current m_video_enc was
@@ -419,7 +422,9 @@ private:
 	/** m_mutex. True while libobs retries the connection itself (set by on_reconnect_signal, state is then
 	 *  Reconnecting); false while the plugin's own backoff (handle_stop -> reconnect_thread_func) is the one
 	 *  reconnecting. m_connected_since stays untouched in between, so a stop after a long healthy session
-	 *  still earns the encoder-recovery credit. Always read together with m_state == Reconnecting. */
+	 *  still earns the encoder-recovery credit. Always read together with m_state == Reconnecting. handle_stop()
+	 *  clears it in the same critical section as its final state write, never earlier (start() reads it to
+	 *  decide "libobs is still retrying"). */
 	bool                m_libobs_reconnecting {false};
 
 	std::thread         m_reconnect_thread;

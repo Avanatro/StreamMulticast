@@ -1060,6 +1060,9 @@ void OutputController::on_start_signal(void *data, calldata_t * /*cd*/)
 		self->m_state              = OutputState::Live;
 		self->m_libobs_reconnecting = false;
 		self->m_connected_since    = std::chrono::steady_clock::now();
+		/* Connected: the outage is over. Without this the plugin's own attempts add up across outages
+		 * of one session and the 10-attempt limit would end a stream that recovered every time. */
+		self->m_reconnect_attempt  = 0;
 	}
 	if (after_retry)
 		obs_log(LOG_INFO, "OutputController [%s]: reconnected", self->m_endpoint.name.c_str());
@@ -1102,6 +1105,7 @@ void OutputController::on_reconnect_success_signal(void *data, calldata_t * /*cd
 			self->m_libobs_reconnecting = false;
 			/* New connection: uptime restarts, like after the plugin's own retry ("start"). */
 			self->m_connected_since     = std::chrono::steady_clock::now();
+			self->m_reconnect_attempt   = 0; // see on_start_signal
 			recovered = true;
 		}
 	}
@@ -1126,17 +1130,21 @@ void OutputController::on_stop_signal(void *data, calldata_t *cd)
 void OutputController::handle_stop(int code)
 {
 	/* "stop" ends whatever libobs was doing, including its own reconnect (it only fires when libobs gave up
-	 * or the stop was final).  Remember that for the Live credit below; from here on the plugin's own
-	 * backoff, if any, is the one reconnecting. */
+	 * or the stop was final).  Remember that for the Live credit below.  m_libobs_reconnecting is NOT
+	 * cleared here: start() treats "Reconnecting && m_libobs_reconnecting" as "libobs is still retrying,
+	 * nothing to do", and clearing the flag ahead of the state write would let a linked start slip in
+	 * between and fight this handler.  Every branch below clears it in the same critical section that
+	 * writes its final state. */
 	bool stop_ends_libobs_reconnect;
 	{
 		std::lock_guard<std::mutex> lock(m_mutex);
 		stop_ends_libobs_reconnect = m_state == OutputState::Reconnecting && m_libobs_reconnecting;
-		m_libobs_reconnecting      = false;
 	}
 
 	if (code == OBS_OUTPUT_SUCCESS) {
-		set_state(OutputState::Idle);
+		std::lock_guard<std::mutex> lock(m_mutex);
+		m_state               = OutputState::Idle;
+		m_libobs_reconnecting = false;
 		return;
 	}
 
@@ -1151,6 +1159,7 @@ void OutputController::handle_stop(int code)
 		std::lock_guard<std::mutex> lock(m_mutex);
 		m_last_error = (err && *err) ? err : hard_fail_message(code);
 		m_state      = OutputState::FailedHard;
+		m_libobs_reconnecting = false;
 		obs_log(LOG_ERROR, "OutputController [%s]: hard failure (code=%d) — %s",
 		        m_endpoint.name.c_str(), code, m_last_error.c_str());
 		return;
@@ -1161,7 +1170,9 @@ void OutputController::handle_stop(int code)
 		/* shutdown_blocking() has already claimed this controller — do not
 		 * spawn new work that shutdown_blocking() would then have to race
 		 * to join. */
-		set_state(OutputState::Idle);
+		std::lock_guard<std::mutex> lock(m_mutex);
+		m_state               = OutputState::Idle;
+		m_libobs_reconnecting = false;
 		return;
 	}
 
@@ -1195,7 +1206,8 @@ void OutputController::handle_stop(int code)
 		}
 		fallback_switched = encoder_fallback_switched_locked(
 			on_stop_code(m_recovery, code, m_endpoint.encoder_backend), x264);
-		m_state = OutputState::Reconnecting;
+		m_state               = OutputState::Reconnecting;
+		m_libobs_reconnecting = false; // from here on the plugin's own backoff is the one reconnecting
 		if (m_reconnect_thread.joinable())
 			stale_thread = std::move(m_reconnect_thread);
 	}
@@ -1248,7 +1260,13 @@ void OutputController::reconnect_thread_func()
 	};
 
 	while (!m_stop_reconnect.load()) {
-		int delay = reconnect_delay_seconds(m_reconnect_attempt);
+		/* m_reconnect_attempt is guarded by m_mutex: the start/reconnect_success signals reset it. */
+		int attempt;
+		{
+			std::lock_guard<std::mutex> lock(m_mutex);
+			attempt = m_reconnect_attempt;
+		}
+		int delay = reconnect_delay_seconds(attempt);
 		if (delay < 0) {
 			obs_log(LOG_ERROR, "OutputController [%s]: max reconnect attempts reached — FailedHard",
 			        m_endpoint.name.c_str());
@@ -1261,7 +1279,7 @@ void OutputController::reconnect_thread_func()
 		}
 
 		obs_log(LOG_INFO, "OutputController [%s]: reconnect attempt %d in %ds",
-		        m_endpoint.name.c_str(), m_reconnect_attempt + 1, delay);
+		        m_endpoint.name.c_str(), attempt + 1, delay);
 
 		/* Wait for delay, checking stop flag AND session validity every 100 ms */
 		for (int elapsed = 0;
@@ -1272,12 +1290,11 @@ void OutputController::reconnect_thread_func()
 		if (m_stop_reconnect.load() || session_changed())
 			break;
 
-		++m_reconnect_attempt;
-
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
 			if (m_stop_reconnect.load() || m_output != captured_output)
 				return; // stop() (or a fresh start()) already detached this session
+			attempt = ++m_reconnect_attempt;
 			do_release_encoders_locked(); // release stale encoders before restarting
 		}
 
@@ -1306,7 +1323,7 @@ void OutputController::reconnect_thread_func()
 			obs_log(LOG_WARNING,
 			        "OutputController [%s]: output still active %dms after stop — "
 			        "skipping reconnect attempt %d to avoid a broken re-attach",
-			        m_endpoint.name.c_str(), REATTACH_WAIT_TIMEOUT_MS, m_reconnect_attempt);
+			        m_endpoint.name.c_str(), REATTACH_WAIT_TIMEOUT_MS, attempt);
 			continue;
 		}
 
@@ -1422,7 +1439,7 @@ void OutputController::reconnect_thread_func()
 			/* A retry that merely started is not a recovery: on_start_signal sets the state to Live and
 			 * logs "reconnected" once the connection is up; a failure arrives as a stop signal. */
 			obs_log(LOG_INFO, "OutputController [%s]: reconnect attempt %d started",
-			        m_endpoint.name.c_str(), m_reconnect_attempt);
+			        m_endpoint.name.c_str(), attempt);
 			return;
 		}
 
@@ -1443,7 +1460,7 @@ void OutputController::reconnect_thread_func()
 
 		const char *err = obs_output_get_last_error(captured_output);
 		obs_log(LOG_WARNING, "OutputController [%s]: reconnect attempt %d failed: %s",
-		        m_endpoint.name.c_str(), m_reconnect_attempt,
+		        m_endpoint.name.c_str(), attempt,
 		        err ? err : "(unknown)");
 	}
 }
