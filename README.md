@@ -82,7 +82,7 @@ All three run **at the same time**, from the same OBS scene.
 
 ## Installation (30 seconds)
 
-1. Download the latest `StreamMulticast-Windows-x64.zip` from the [Releases page](https://github.com/avanatro/StreamMulticast/releases)
+1. Download the latest `StreamMulticast-v<version>-Windows-x64.zip` (e.g. `StreamMulticast-v1.2.0-Windows-x64.zip`) from the [Releases page](https://github.com/avanatro/StreamMulticast/releases)
 2. Close OBS if it's running
 3. Extract the ZIP into your OBS install — typically `C:\Program Files\obs-studio\` (the ZIP mirrors `obs-plugins\64bit\` and `data\obs-plugins\streammulticast\` so it merges cleanly)
 4. Start OBS, then **View → Docks → Multistream**
